@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, BrokerAccountPublic, type BrokerStatus } from "@/lib/api";
 import { getUser } from "@/lib/auth";
 import { toast } from "@/lib/toast";
+import FloatingModal from "@/components/FloatingModal";
 
 const BROKERS = [
   { id: "binance", label: "Binance", hint: "Spot · API key" },
@@ -20,13 +21,13 @@ function isWorking(status?: BrokerStatus) {
 }
 
 const inputClass =
-  "w-full rounded-xl border border-zinc-800 bg-black/60 px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-gold";
+  "mt-1.5 w-full appearance-none border-b border-white/15 bg-transparent py-2 text-sm text-white outline-none placeholder:text-white/25 focus:border-gold [color-scheme:dark]";
 
 function statusMeta(status: string) {
-  if (status === "connected") return { className: "bg-emerald-500/15 text-emerald-300", label: "Conectado" };
-  if (status === "disabled") return { className: "bg-amber-500/15 text-amber-300", label: "Deshabilitado" };
-  if (status === "error") return { className: "bg-red-500/15 text-red-300", label: "Error" };
-  return { className: "bg-zinc-800 text-zinc-400", label: status || "Pendiente" };
+  if (status === "connected") return { className: "text-gold", label: "Conectado" };
+  if (status === "disabled") return { className: "text-white/40", label: "Deshabilitado" };
+  if (status === "error") return { className: "text-red-400", label: "Error" };
+  return { className: "text-white/40", label: status || "Pendiente" };
 }
 
 const emptyForm = {
@@ -34,6 +35,7 @@ const emptyForm = {
   accountName: "",
   accountType: "spot",
   environment: "mainnet",
+  executionMode: "demo" as "demo" | "live",
   apiKey: "",
   apiSecret: "",
   isPrimary: false,
@@ -46,6 +48,7 @@ export default function BrokerAccountsPanel() {
   const [testingId, setTestingId] = useState<number | null>(null);
   const [modeId, setModeId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
 
   const load = useCallback(async () => {
@@ -81,10 +84,21 @@ export default function BrokerAccountsPanel() {
     load();
   }, [load]);
 
-  const availableBrokers = useMemo(
-    () => BROKERS.filter((b) => isWorking(statuses.find((s) => s.id === b.id))),
-    [statuses]
-  );
+  const availableBrokers = useMemo(() => {
+    return BROKERS.filter((b) => {
+      const status = statuses.find((s) => s.id === b.id);
+      if (b.id === "mt5") {
+        // Se puede registrar la cuenta aunque el EA aún no conteste el PING.
+        return Boolean(status?.enabled) || isWorking(status);
+      }
+      return isWorking(status);
+    });
+  }, [statuses]);
+
+  function closeForm() {
+    setShowForm(false);
+    setForm(emptyForm);
+  }
 
   function openForm(brokerId?: string) {
     const id =
@@ -98,7 +112,9 @@ export default function BrokerAccountsPanel() {
     setForm({
       ...emptyForm,
       brokerId: id,
-      accountType: id === "mt5" ? "live" : "spot",
+      accountType: id === "mt5" ? "demo" : "spot",
+      environment: "mainnet",
+      executionMode: "demo",
     });
     setShowForm(true);
   }
@@ -107,7 +123,8 @@ export default function BrokerAccountsPanel() {
     setForm((f) => ({
       ...f,
       brokerId,
-      accountType: brokerId === "mt5" ? "live" : "spot",
+      accountType: brokerId === "mt5" ? (f.executionMode === "live" ? "live" : "demo") : "spot",
+      environment: "mainnet",
     }));
   }
 
@@ -172,142 +189,85 @@ export default function BrokerAccountsPanel() {
       return;
     }
 
+    setSaving(true);
     const res = await api.brokerAccounts.create({
       userId: current.id,
       brokerId: form.brokerId,
       accountName: form.accountName.trim(),
-      accountType: form.accountType,
-      environment: form.environment,
+      accountType: form.brokerId === "mt5" ? form.executionMode : form.accountType,
+      environment: form.executionMode === "demo" ? "testnet" : "mainnet",
       isPrimary: form.isPrimary,
+      meta: { executionMode: form.executionMode },
       credentials: {
         apiKey: form.apiKey || undefined,
         apiSecret: form.apiSecret || undefined,
       },
     });
     if (res.success) {
-      setShowForm(false);
-      setForm(emptyForm);
-      toast.success("Cuenta conectada");
+      closeForm();
+      toast.success(
+        form.executionMode === "demo"
+          ? "Cuenta DEMO guardada. En el desk usa modo Demo para operar sin riesgo."
+          : "Cuenta REAL guardada. Cambia el desk a Real solo cuando quieras dinero de verdad."
+      );
       load();
     } else {
       toast.error(res.error || "Error al crear cuenta");
     }
+    setSaving(false);
   }
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-black text-white">Brokers</h2>
-          <p className="text-xs text-zinc-500">Pruebas manuales de compra/venta. Nacen en DEMO.</p>
+          <h2 className="text-sm font-semibold text-white">Brokers</h2>
+          <p className="text-xs text-white/40">Pruebas manuales de compra/venta. Nacen en DEMO.</p>
         </div>
         {availableBrokers.length > 0 && (
           <button
             type="button"
-            onClick={() => (showForm ? setShowForm(false) : openForm())}
-            className={`rounded-xl px-4 py-2 text-xs font-black uppercase tracking-wide ${
-              showForm ? "border border-zinc-700 text-zinc-300" : "bg-gold text-black"
-            }`}
+            onClick={() => openForm()}
+            className="text-[13px] text-gold hover:text-gold-light"
           >
-            {showForm ? "Cerrar" : "+ Conectar broker"}
+            + Conectar broker
           </button>
         )}
       </div>
 
-      {showForm && (
-        <form onSubmit={handleCreate} className="space-y-4 rounded-2xl border border-zinc-800/80 bg-[#0a0d16] p-5">
-          <div className={`grid gap-2 ${availableBrokers.length >= 3 ? "sm:grid-cols-3" : availableBrokers.length === 2 ? "sm:grid-cols-2" : ""}`}>
-            {availableBrokers.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                onClick={() => selectBroker(b.id)}
-                className={`rounded-2xl border px-4 py-3 text-left ${
-                  form.brokerId === b.id
-                    ? "border-gold/50 bg-gold/10"
-                    : "border-zinc-800 bg-black/30 hover:border-zinc-700"
-                }`}
-              >
-                <div className={`text-sm font-black ${form.brokerId === b.id ? "text-gold" : "text-white"}`}>{b.label}</div>
-                <div className="text-[11px] text-zinc-500">{b.hint}</div>
-              </button>
-            ))}
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-xs text-zinc-500">
-              Nombre
-              <input
-                value={form.accountName}
-                onChange={(e) => setForm((f) => ({ ...f, accountName: e.target.value }))}
-                required
-                placeholder="Ej. Binance desk"
-                className={`${inputClass} mt-1.5`}
-              />
-            </label>
-            {form.brokerId !== "mt5" && (
-              <>
-                <label className="block text-xs text-zinc-500">
-                  API Key
-                  <input
-                    value={form.apiKey}
-                    onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
-                    className={`${inputClass} mt-1.5`}
-                    autoComplete="off"
-                  />
-                </label>
-                <label className="block text-xs text-zinc-500 sm:col-span-2">
-                  API Secret
-                  <input
-                    type="password"
-                    value={form.apiSecret}
-                    onChange={(e) => setForm((f) => ({ ...f, apiSecret: e.target.value }))}
-                    className={`${inputClass} mt-1.5`}
-                    autoComplete="off"
-                  />
-                </label>
-              </>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[11px] text-zinc-500">
-              {form.brokerId === "mt5"
-                ? "MT5 usa el puente del EA. No pega API keys aquí."
-                : "Pega las API keys reales. La cuenta nace en DEMO."}
-            </p>
-            <button type="submit" className="rounded-xl bg-gold px-4 py-2 text-xs font-black uppercase tracking-wide text-black">
-              Guardar
-            </button>
-          </div>
-        </form>
-      )}
-
       {loading ? (
-        <div className="rounded-2xl border border-zinc-800/80 bg-[#0a0d16] px-4 py-10 text-center text-sm text-zinc-500">
-          Cargando brokers…
-        </div>
-      ) : accounts.length === 0 && !showForm ? (
-        <div className="rounded-2xl border border-dashed border-zinc-800 bg-[#0a0d16] p-6">
-          <p className="text-center text-sm font-semibold text-white">Ningún broker conectado</p>
-          <p className="mx-auto mt-1 max-w-md text-center text-xs text-zinc-500">
+        <p className="py-10 text-center text-sm text-white/35">Cargando brokers…</p>
+      ) : accounts.length === 0 ? (
+        <div className="border border-dashed border-white/10 px-6 py-8">
+          <p className="text-center text-sm text-white">Ningún broker conectado</p>
+          <p className="mx-auto mt-1 max-w-md text-center text-xs text-white/40">
             {availableBrokers.length === 0
               ? "Ningún broker está activo en el servidor ahora. Cuando Binance, Bybit o MT5 respondan, aparecerán aquí."
               : "Elige uno para pruebas manuales. Lucy no opera con estas cuentas."}
           </p>
           {availableBrokers.length > 0 && (
-          <div className={`mt-5 grid gap-3 ${availableBrokers.length >= 3 ? "sm:grid-cols-3" : availableBrokers.length === 2 ? "sm:grid-cols-2" : ""}`}>
-            {availableBrokers.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                onClick={() => openForm(b.id)}
-                className="rounded-2xl border border-zinc-800 bg-black/40 px-4 py-4 text-left hover:border-gold/40"
-              >
-                <div className="text-sm font-black text-white">{b.label}</div>
-                <div className="mt-1 text-[11px] text-zinc-500">{b.hint}</div>
-                <div className="mt-3 text-[10px] font-bold uppercase tracking-wide text-gold">Conectar</div>
-              </button>
-            ))}
-          </div>
+            <div
+              className={`mt-5 grid gap-3 ${
+                availableBrokers.length >= 3
+                  ? "sm:grid-cols-3"
+                  : availableBrokers.length === 2
+                    ? "sm:grid-cols-2"
+                    : ""
+              }`}
+            >
+              {availableBrokers.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => openForm(b.id)}
+                  className="border border-white/10 px-4 py-4 text-left hover:border-gold/40"
+                >
+                  <div className="text-sm text-white">{b.label}</div>
+                  <div className="mt-1 text-[11px] text-white/35">{b.hint}</div>
+                  <div className="mt-3 text-[12px] text-gold">Conectar</div>
+                </button>
+              ))}
+            </div>
           )}
         </div>
       ) : (
@@ -318,44 +278,30 @@ export default function BrokerAccountsPanel() {
             return (
               <article
                 key={`broker-${acc.id}`}
-                className={`rounded-2xl border p-4 ${
-                  acc.isPrimary
-                    ? "border-gold/40 bg-gradient-to-br from-gold/10 via-[#0a0d16] to-[#0a0d16]"
-                    : "border-zinc-800/80 bg-[#0a0d16]"
+                className={`border p-4 ${
+                  acc.isPrimary ? "border-gold/30 bg-gold/[0.04]" : "border-white/10"
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-sm font-black text-white">{acc.accountName}</h3>
-                      {acc.isPrimary && (
-                        <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase text-gold">
-                          Principal
-                        </span>
-                      )}
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          live ? "bg-red-500/15 text-red-300" : "bg-amber-500/10 text-amber-300"
-                        }`}
-                      >
-                        {live ? "Live" : "Demo"}
-                      </span>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${status.className}`}>
-                        {status.label}
-                      </span>
-                    </div>
-                    <div className="mt-1 text-xs uppercase tracking-wide text-zinc-500">
-                      {brokerMeta(acc.brokerId).label}
-                    </div>
-                    {acc.lastError && <p className="mt-2 break-words text-xs text-red-400">{acc.lastError}</p>}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="truncate text-sm text-white">{acc.accountName}</h3>
+                    {acc.isPrimary && <span className="text-[11px] text-gold">Principal</span>}
+                    <span className={`text-[11px] ${live ? "text-red-300" : "text-white/40"}`}>
+                      {live ? "Live" : "Demo"}
+                    </span>
+                    <span className={`text-[11px] ${status.className}`}>{status.label}</span>
                   </div>
+                  <div className="mt-1 text-xs uppercase tracking-wide text-white/35">
+                    {brokerMeta(acc.brokerId).label}
+                  </div>
+                  {acc.lastError && <p className="mt-2 break-words text-xs text-red-400">{acc.lastError}</p>}
                 </div>
-                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <div className="mt-4 flex flex-wrap justify-end gap-4">
                   <button
                     type="button"
                     onClick={() => handleTest(acc.id)}
                     disabled={testingId === acc.id}
-                    className="rounded-lg border border-zinc-800 px-3 py-1.5 text-[11px] font-bold uppercase text-gold hover:border-gold/40 disabled:opacity-40"
+                    className="text-[12px] text-gold hover:text-gold-light disabled:opacity-40"
                   >
                     {testingId === acc.id ? "Probando…" : "Probar"}
                   </button>
@@ -363,7 +309,7 @@ export default function BrokerAccountsPanel() {
                     <button
                       type="button"
                       onClick={() => handlePrimary(acc.id)}
-                      className="rounded-lg border border-zinc-800 px-3 py-1.5 text-[11px] font-bold uppercase text-zinc-300 hover:text-white"
+                      className="text-[12px] text-white/40 hover:text-white"
                     >
                       Principal
                     </button>
@@ -372,18 +318,14 @@ export default function BrokerAccountsPanel() {
                     type="button"
                     disabled={modeId === acc.id}
                     onClick={() => void handleMode(acc.id, live ? "demo" : "live")}
-                    className={`rounded-lg border px-3 py-1.5 text-[11px] font-bold uppercase ${
-                      live
-                        ? "border-amber-500/20 text-amber-300"
-                        : "border-red-500/20 text-red-300"
-                    }`}
+                    className={`text-[12px] ${live ? "text-white/50 hover:text-white" : "text-red-300 hover:text-red-200"}`}
                   >
                     {modeId === acc.id ? "…" : live ? "Volver a demo" : "Pasar a live"}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDelete(acc.id)}
-                    className="rounded-lg border border-red-500/20 px-3 py-1.5 text-[11px] font-bold uppercase text-red-400 hover:bg-red-500/10"
+                    className="text-[12px] text-white/30 hover:text-red-400"
                   >
                     Eliminar
                   </button>
@@ -393,6 +335,146 @@ export default function BrokerAccountsPanel() {
           })}
         </div>
       )}
+
+      <FloatingModal
+        open={showForm}
+        onClose={closeForm}
+        title="Conectar broker"
+        subtitle="API keys reales. La cuenta nace en DEMO."
+        wide
+      >
+        <form onSubmit={handleCreate} className="space-y-5">
+          <div
+            className={`grid gap-2 ${
+              availableBrokers.length >= 3
+                ? "sm:grid-cols-3"
+                : availableBrokers.length === 2
+                  ? "sm:grid-cols-2"
+                  : ""
+            }`}
+          >
+            {availableBrokers.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => selectBroker(b.id)}
+                className={`border px-3 py-3 text-left ${
+                  form.brokerId === b.id
+                    ? "border-gold/50 text-gold"
+                    : "border-white/10 text-white hover:border-white/25"
+                }`}
+              >
+                <div className="text-sm">{b.label}</div>
+                <div className="mt-0.5 text-[11px] text-white/35">{b.hint}</div>
+              </button>
+            ))}
+          </div>
+          <label className="block text-[12px] text-white/40">
+            Nombre
+            <input
+              value={form.accountName}
+              onChange={(e) => setForm((f) => ({ ...f, accountName: e.target.value }))}
+              required
+              placeholder={form.brokerId === "mt5" ? "Ej. MT5 demo broker" : "Ej. Binance desk"}
+              className={inputClass}
+            />
+          </label>
+
+          <div>
+            <p className="text-[12px] text-white/40">Modo de esta cuenta</p>
+            <div className="mt-2 flex gap-4">
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((f) => ({
+                    ...f,
+                    executionMode: "demo",
+                    accountType: f.brokerId === "mt5" ? "demo" : f.accountType,
+                    environment: "mainnet",
+                  }))
+                }
+                className={`text-[13px] ${form.executionMode === "demo" ? "text-gold" : "text-white/35 hover:text-white"}`}
+              >
+                Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const ok = window.confirm(
+                    "¿Marcar esta cuenta como REAL?\nSi el desk también está en Real, las órdenes pueden mover dinero de verdad."
+                  );
+                  if (!ok) return;
+                  setForm((f) => ({
+                    ...f,
+                    executionMode: "live",
+                    accountType: f.brokerId === "mt5" ? "live" : f.accountType,
+                    environment: "mainnet",
+                  }));
+                }}
+                className={`text-[13px] ${form.executionMode === "live" ? "text-red-300" : "text-white/35 hover:text-white"}`}
+              >
+                Real
+              </button>
+            </div>
+          </div>
+
+          {form.brokerId !== "mt5" && (
+            <>
+              <label className="block text-[12px] text-white/40">
+                API Key
+                <input
+                  value={form.apiKey}
+                  onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
+                  className={inputClass}
+                  autoComplete="off"
+                />
+              </label>
+              <label className="block text-[12px] text-white/40">
+                API Secret
+                <input
+                  type="password"
+                  value={form.apiSecret}
+                  onChange={(e) => setForm((f) => ({ ...f, apiSecret: e.target.value }))}
+                  className={inputClass}
+                  autoComplete="off"
+                />
+              </label>
+            </>
+          )}
+
+          {form.brokerId === "mt5" ? (
+            <div className="space-y-2 border border-white/10 px-3 py-3 text-[12px] leading-relaxed text-white/45">
+              <p className="text-white/70">Cómo se conecta MetaTrader (DEMO o real del broker)</p>
+              <ol className="list-decimal space-y-1 pl-4">
+                <li>Abre MetaTrader e inicia sesión con tu cuenta <span className="text-white/70">demo del broker</span> (o real).</li>
+                <li>Instala y compila el EA <span className="text-gold">OrionBridge</span> (`autotrading-back/backend/metatrader/`).</li>
+                <li>Arrástralo a un gráfico. Activa DLL e “operaciones en vivo”.</li>
+                <li>En backend: `MT_ENABLED=true` y reinicia. El EA debe responder PING.</li>
+                <li>Aquí solo das un nombre y eliges Demo/Real de Orion. No hay API key de MT5.</li>
+              </ol>
+              <p>
+                Demo en Orion = órdenes simuladas dentro de Orion. Demo del broker MT5 = cuenta de práctica de MetaTrader. Pueden usarse juntas.
+              </p>
+            </div>
+          ) : (
+            <p className="text-[11px] text-white/35">
+              Pega las API keys. Recomendado nacer en DEMO; pasa a Real solo cuando el desk también esté en Real.
+            </p>
+          )}
+          <div className="flex justify-end gap-4 pt-1">
+            <button type="button" onClick={closeForm} className="text-[13px] text-white/40 hover:text-white">
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="text-[13px] text-gold hover:text-gold-light disabled:opacity-40"
+            >
+              {saving ? "Guardando…" : "Guardar"}
+            </button>
+          </div>
+        </form>
+      </FloatingModal>
     </div>
   );
 }

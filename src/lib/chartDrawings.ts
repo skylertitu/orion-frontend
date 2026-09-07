@@ -30,13 +30,13 @@ type BitmapTarget = {
 
 const STORAGE_KEY = "orion_chart_drawings_v1";
 const FIB_LEVELS = [
-  { level: 0, color: "#94a3b8" },
-  { level: 0.236, color: "#f97316" },
-  { level: 0.382, color: "#eab308" },
+  { level: 0, color: "#71717a" },
+  { level: 0.236, color: "#a1a1aa" },
+  { level: 0.382, color: "#d4af37" },
   { level: 0.5, color: "#d4a843" },
-  { level: 0.618, color: "#22c55e" },
-  { level: 0.786, color: "#38bdf8" },
-  { level: 1, color: "#94a3b8" },
+  { level: 0.618, color: "#e4c45a" },
+  { level: 0.786, color: "#a1a1aa" },
+  { level: 1, color: "#71717a" },
 ];
 
 function hexToRgba(color: string, alpha: number): string {

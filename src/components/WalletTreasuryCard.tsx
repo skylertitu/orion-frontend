@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api, type SolanaBalance, type WalletPublic } from "@/lib/api";
 import { safeExternalUrl } from "@/lib/safeUrl";
 import { toast } from "@/lib/toast";
+import FloatingModal from "@/components/FloatingModal";
 
 function formatSol(value: number | undefined, hidden: boolean) {
   if (hidden) return "••••••••";
@@ -25,6 +26,8 @@ function shortAddr(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
+type ActionModal = "send" | "deposit" | null;
+
 export default function WalletTreasuryCard({
   wallet,
   balance,
@@ -40,6 +43,7 @@ export default function WalletTreasuryCard({
 }) {
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState<"airdrop" | null>(null);
+  const [action, setAction] = useState<ActionModal>(null);
   const cluster = balance?.cluster || "devnet";
   const explorerHref = safeExternalUrl(balance?.explorerUrl);
   const tokens = balance?.tokens || [
@@ -60,6 +64,7 @@ export default function WalletTreasuryCard({
     await copyAddress();
     if (cluster === "mainnet-beta") {
       toast.info("Dirección copiada para depositar.");
+      setAction(null);
       return;
     }
     setBusy("airdrop");
@@ -67,6 +72,7 @@ export default function WalletTreasuryCard({
     if (res.success) {
       toast.success("1 SOL de prueba en Devnet");
       onRefresh();
+      setAction(null);
     } else {
       await copyAddress();
       toast.error(res.error || "El RPC no dio airdrop. Dirección copiada; usa faucet.solana.com");
@@ -75,18 +81,14 @@ export default function WalletTreasuryCard({
   }
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-white/10 bg-[#12151c] p-3.5">
+    <article className="overflow-hidden border border-white/10 bg-[#0e1014] p-3.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-sky-300/90">On-chain treasury</p>
+          <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/35">On-chain treasury</p>
           <div className="mt-0.5 flex items-center gap-1.5">
-            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-zinc-400" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M10 13a5 5 0 0 0 7.07 0l1.41-1.41a5 5 0 0 0-7.07-7.07L10 5.93" />
-              <path d="M14 11a5 5 0 0 0-7.07 0L5.52 12.4a5 5 0 0 0 7.07 7.07L14 18.07" />
-            </svg>
             <h3 className="text-sm font-semibold text-white">Wallet Balance</h3>
           </div>
-          <p className="mt-0.5 truncate font-mono text-[10px] text-zinc-500">
+          <p className="mt-0.5 truncate font-mono text-[10px] text-white/35">
             {wallet.label ? `${wallet.label} · ` : ""}
             {shortAddr(wallet.address)}
             {wallet.isPrimary ? " · Principal" : ""}
@@ -95,101 +97,66 @@ export default function WalletTreasuryCard({
             {cluster}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-3">
           <button
             type="button"
             onClick={() => setHidden((v) => !v)}
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 text-zinc-300 hover:text-white"
-            aria-label={hidden ? "Mostrar saldos" : "Ocultar saldos"}
+            className="text-[11px] text-white/40 hover:text-white"
           >
-            {hidden ? (
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M3 3l18 18" />
-                <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
-                <path d="M9.9 5.1A10.5 10.5 0 0 1 12 5c7 0 10 7 10 7a18 18 0 0 1-3.2 4.1" />
-                <path d="M6.1 6.2C3.5 8 2 12 2 12s3 7 10 7c1.7 0 3.2-.4 4.5-1" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            )}
+            {hidden ? "Mostrar" : "Ocultar"}
           </button>
           <button
             type="button"
             onClick={onRefresh}
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 text-zinc-300 hover:text-white"
-            aria-label="Actualizar"
+            className="text-[11px] text-white/40 hover:text-white"
           >
-            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M21 12a9 9 0 1 1-2.6-6.4" />
-              <path d="M21 4v6h-6" />
-            </svg>
+            Actualizar
           </button>
         </div>
       </div>
 
       <div className="mt-3">
-        <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">Total Solana</p>
-        <p className="mt-1 font-mono text-xl font-semibold leading-none tracking-tight text-sky-300">
+        <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/35">Total Solana</p>
+        <p className="mt-1 font-mono text-xl font-semibold leading-none tracking-tight text-gold">
           {formatSol(balance?.sol, hidden)}
         </p>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-1.5">
+      <div className="mt-3 flex flex-wrap gap-4">
         <button
           type="button"
-          onClick={() =>
-            toast.info("Envía desde Phantom o Solflare. El desk muestra el saldo; no firma transferencias desde aquí.")
-          }
-          className="flex items-center justify-center gap-1 rounded-xl bg-white px-2 py-1.5 text-[11px] font-semibold text-black"
+          onClick={() => setAction("send")}
+          className="text-[12px] text-gold hover:text-gold-light"
         >
-          <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M12 19V5" />
-            <path d="M6 11l6-6 6 6" />
-          </svg>
           Send
         </button>
         <button
           type="button"
-          disabled={busy === "airdrop"}
-          onClick={() => void depositAirdrop()}
-          className="flex items-center justify-center gap-1 rounded-xl bg-[#1d2128] px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-[#252a33] disabled:opacity-50"
+          onClick={() => setAction("deposit")}
+          className="text-[12px] text-white/50 hover:text-white"
         >
-          <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M12 5v14" />
-            <path d="M6 13l6 6 6-6" />
-          </svg>
-          {busy === "airdrop" ? "…" : "Deposit"}
+          Deposit
         </button>
-        <Link
-          href="/trading?tab=jupiter"
-          className="flex items-center justify-center gap-1 rounded-xl bg-[#1d2128] px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-[#252a33]"
-        >
-          <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M7 7h10v10" />
-            <path d="M7 17L17 7" />
-          </svg>
+        <Link href="/trading?tab=jupiter" className="text-[12px] text-white/50 hover:text-gold">
           Trade
         </Link>
       </div>
 
       <div className="mt-3">
-        <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">SPL utility tokens</p>
+        <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-white/35">SPL utility tokens</p>
         <div className="grid grid-cols-2 gap-1.5">
           {tokens.map((token) => (
             <div
               key={`${token.symbol}-${token.mint || token.symbol}`}
-              className="flex items-center justify-between gap-2 rounded-xl bg-[#1a1e26] px-2 py-1.5"
+              className="flex items-center justify-between gap-2 border border-white/[0.06] px-2 py-1.5"
             >
               <div className="flex min-w-0 items-center gap-1.5">
-                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-500 text-[8px] font-black text-white">
+                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[8px] font-black text-white">
                   {token.initials || token.symbol.slice(0, 2)}
                 </div>
                 <span className="truncate text-[11px] font-semibold text-white">{token.symbol}</span>
               </div>
-              <span className="shrink-0 font-mono text-[11px] text-zinc-200">
+              <span className="shrink-0 font-mono text-[11px] text-white/70">
                 {formatToken(token.uiAmount, hidden, Math.min(token.decimals || 6, 4))}
               </span>
             </div>
@@ -197,12 +164,12 @@ export default function WalletTreasuryCard({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap justify-end gap-1.5">
+      <div className="mt-3 flex flex-wrap justify-end gap-3">
         {onPrimary && !wallet.isPrimary && (
           <button
             type="button"
             onClick={onPrimary}
-            className="rounded-md border border-white/10 px-2 py-1 text-[10px] font-bold uppercase text-zinc-300 hover:text-white"
+            className="text-[11px] text-white/40 hover:text-white"
           >
             Principal
           </button>
@@ -212,7 +179,7 @@ export default function WalletTreasuryCard({
             href={explorerHref}
             target="_blank"
             rel="noreferrer"
-            className="rounded-md border border-white/10 px-2 py-1 text-[10px] font-bold uppercase text-zinc-300 hover:text-white"
+            className="text-[11px] text-white/40 hover:text-white"
           >
             Explorer
           </a>
@@ -220,11 +187,77 @@ export default function WalletTreasuryCard({
         <button
           type="button"
           onClick={onUnlink}
-          className="rounded-md border border-red-500/20 px-2 py-1 text-[10px] font-bold uppercase text-red-400 hover:bg-red-500/10"
+          className="text-[11px] text-white/30 hover:text-red-400"
         >
           Desvincular
         </button>
       </div>
+
+      <FloatingModal
+        open={action === "send"}
+        onClose={() => setAction(null)}
+        title="Enviar"
+        subtitle="Firma el envío en Phantom o Solflare."
+      >
+        <div className="space-y-4">
+          <p className="text-[13px] leading-relaxed text-white/55">
+            El desk muestra el saldo; no firma transferencias desde aquí. Abre tu wallet y envía desde
+            la extensión.
+          </p>
+          <div className="border border-white/10 px-3 py-2">
+            <p className="text-[11px] text-white/35">Tu dirección</p>
+            <p className="mt-1 break-all font-mono text-[12px] text-white">{wallet.address}</p>
+          </div>
+          <div className="flex justify-end gap-4">
+            <button type="button" onClick={() => setAction(null)} className="text-[13px] text-white/40 hover:text-white">
+              Cerrar
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyAddress()}
+              className="text-[13px] text-gold hover:text-gold-light"
+            >
+              Copiar dirección
+            </button>
+          </div>
+        </div>
+      </FloatingModal>
+
+      <FloatingModal
+        open={action === "deposit"}
+        onClose={() => setAction(null)}
+        title="Depositar"
+        subtitle={cluster === "mainnet-beta" ? "Copia la dirección y deposita SOL." : "Devnet: airdrop de prueba o faucet."}
+      >
+        <div className="space-y-4">
+          <div className="border border-white/10 px-3 py-2">
+            <p className="text-[11px] text-white/35">Dirección de depósito</p>
+            <p className="mt-1 break-all font-mono text-[12px] text-white">{wallet.address}</p>
+          </div>
+          <div className="flex flex-wrap justify-end gap-4">
+            <button type="button" onClick={() => setAction(null)} className="text-[13px] text-white/40 hover:text-white">
+              Cerrar
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyAddress()}
+              className="text-[13px] text-white/55 hover:text-white"
+            >
+              Copiar
+            </button>
+            {cluster !== "mainnet-beta" && (
+              <button
+                type="button"
+                disabled={busy === "airdrop"}
+                onClick={() => void depositAirdrop()}
+                className="text-[13px] text-gold hover:text-gold-light disabled:opacity-40"
+              >
+                {busy === "airdrop" ? "Solicitando…" : "Airdrop 1 SOL"}
+              </button>
+            )}
+          </div>
+        </div>
+      </FloatingModal>
     </article>
   );
 }

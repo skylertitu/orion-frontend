@@ -304,11 +304,11 @@ export default function IndicadoresPage() {
   return (
     <ModuleGate moduleId="indicators">
       <PlanGate capability="indicators_library">
-        <div className="relative flex min-h-[calc(100vh-3.5rem)] w-full min-w-0 flex-col gap-5 bg-zinc-950 p-4 text-white sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+        <div className="flex w-full min-w-0 flex-col gap-8 text-white">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="text-xl font-black text-white">Indicadores</h1>
-              <p className="text-xs text-zinc-400">
+              <h1 className="text-2xl font-semibold tracking-tight text-white">Indicadores</h1>
+              <p className="mt-1 max-w-xl text-sm text-white/40">
                 {canEdit
                   ? "Lista, clasifica, crea y edita tus indicadores. La gráfica vive en Mercado."
                   : "Consulta la librería y copia indicadores a tu lista. Crear código nuevo es del plan Builder."}
@@ -318,105 +318,96 @@ export default function IndicadoresPage() {
               <button
                 type="button"
                 onClick={createScript}
-                className="rounded-xl bg-gold px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-black"
+                className="text-[13px] text-gold hover:text-gold-light"
               >
                 Nuevo indicador
               </button>
             )}
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-950/80 p-3">
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  ["mine", "Mis indicadores"],
-                  ["library", "Biblioteca"],
-                  ...(isAdmin ? ([["inuse", "En uso"]] as const) : []),
-                ] as Array<[Scope, string]>
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setScope(id)}
-                  className={`rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide ${
-                    scope === id ? "bg-gold text-black" : "border border-zinc-800 text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar por nombre o clase"
-              className="w-full rounded-xl border border-zinc-800 bg-black px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-gold"
-            />
-
-            <div>
-              <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Clasificador</div>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setFilter("all")}
-                  className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
-                    filter === "all" ? "bg-white text-black" : "bg-zinc-900 text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  Todos ({categoryCounts.all || 0})
-                </button>
-                {INDICATOR_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setFilter(cat.id)}
-                    className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
-                      filter === cat.id ? "bg-gold text-black" : "bg-zinc-900 text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    {cat.label} ({categoryCounts[cat.id] || 0})
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div className="flex flex-wrap gap-6 border-b border-white/10 pb-2">
+            {(
+              [
+                ["mine", "Mis indicadores"],
+                ["library", "Biblioteca"],
+                ...(isAdmin ? ([["inuse", "En uso"]] as const) : []),
+              ] as Array<[Scope, string]>
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setScope(id)}
+                className={`pb-2 text-[13px] transition ${
+                  scope === id
+                    ? "border-b border-gold text-white"
+                    : "border-b border-transparent text-white/40 hover:text-white"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          <section className="min-h-0 flex-1 rounded-2xl border border-zinc-800 bg-zinc-950/80">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar por nombre o clase"
+            className="w-full border-b border-white/10 bg-transparent py-2 text-sm text-white outline-none placeholder:text-white/30 focus:border-gold/50"
+          />
+
+          <div className="flex flex-wrap gap-4 text-[13px]">
+            <button
+              type="button"
+              onClick={() => setFilter("all")}
+              className={filter === "all" ? "text-gold" : "text-white/35 hover:text-white"}
+            >
+              Todos ({categoryCounts.all || 0})
+            </button>
+            {INDICATOR_CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setFilter(cat.id)}
+                className={filter === cat.id ? "text-gold" : "text-white/35 hover:text-white"}
+              >
+                {cat.label} ({categoryCounts[cat.id] || 0})
+              </button>
+            ))}
+          </div>
+
+          <section>
             {rows.length === 0 ? (
-              <p className="px-4 py-10 text-center text-sm text-zinc-500">
+              <p className="py-10 text-sm text-white/35">
                 {scope === "mine"
                   ? "No hay indicadores en esta clase. Crea uno o cópialo de la biblioteca."
                   : "No hay indicadores en esta clase."}
               </p>
             ) : (
-              <ul className="divide-y divide-zinc-800/80">
+              <ul className="divide-y divide-white/[0.06]">
                 {rows.map((row) => (
-                  <li key={row.key} className="flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4">
+                  <li key={row.key} className="flex flex-wrap items-center gap-3 py-4">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-white">{row.name}</div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
-                        <span className="rounded-full border border-zinc-800 px-2 py-0.5 text-zinc-300">
-                          {indicatorCategoryLabel(row.category)}
-                        </span>
+                      <div className="truncate text-sm text-white">{row.name}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-[12px] text-white/35">
+                        <span>{indicatorCategoryLabel(row.category)}</span>
                         <span>{row.meta}</span>
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-4">
                       {row.kind === "mine" && (
                         <>
                           <button
                             type="button"
                             onClick={() => toggleMine(row.script.id)}
                             disabled={row.script.blocked}
-                            className="rounded-lg border border-zinc-800 px-2.5 py-1 text-[11px] font-bold uppercase text-zinc-400 hover:text-white disabled:opacity-40"
+                            className="text-[12px] text-white/40 hover:text-white disabled:opacity-40"
                           >
                             {row.script.enabled ? "Desactivar" : "Activar"}
                           </button>
                           <button
                             type="button"
                             onClick={() => openMine(row.script.id)}
-                            className="rounded-lg border border-gold/40 px-2.5 py-1 text-[11px] font-bold uppercase text-gold"
+                            className="text-[12px] text-gold hover:text-gold-light"
                           >
                             {canEdit ? "Editar" : "Ver"}
                           </button>
@@ -432,14 +423,14 @@ export default function IndicadoresPage() {
                               setDraftSource(row.item.source);
                               setDraftCategory(row.category);
                             }}
-                            className="rounded-lg border border-zinc-800 px-2.5 py-1 text-[11px] font-bold uppercase text-zinc-400 hover:text-white"
+                            className="text-[12px] text-white/40 hover:text-white"
                           >
                             Ver
                           </button>
                           <button
                             type="button"
                             onClick={() => void addPopular(row.item)}
-                            className="rounded-lg bg-gold px-2.5 py-1 text-[11px] font-bold uppercase text-black"
+                            className="text-[12px] text-gold hover:text-gold-light"
                           >
                             Usar
                           </button>
@@ -454,7 +445,7 @@ export default function IndicadoresPage() {
                             setDraftSource(row.row.source);
                             setDraftCategory(row.category);
                           }}
-                          className="rounded-lg border border-zinc-800 px-2.5 py-1 text-[11px] font-bold uppercase text-zinc-400 hover:text-white"
+                          className="text-[12px] text-white/40 hover:text-white"
                         >
                           Ver
                         </button>
@@ -510,7 +501,7 @@ export default function IndicadoresPage() {
                       value={draftCategory}
                       disabled={!editingMine}
                       onChange={(e) => setDraftCategory(e.target.value as IndicatorCategory)}
-                      className="w-full rounded-xl border border-zinc-800 bg-black px-3 py-2 text-sm text-white outline-none focus:border-gold disabled:opacity-60"
+                      className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-sm text-white outline-none focus:border-gold disabled:opacity-60 [color-scheme:dark]"
                     >
                       {INDICATOR_CATEGORIES.map((cat) => (
                         <option key={cat.id} value={cat.id}>
@@ -563,7 +554,7 @@ export default function IndicadoresPage() {
                         <button
                           type="button"
                           onClick={saveMineDraft}
-                          className="rounded-lg bg-gold px-3 py-1.5 text-[11px] font-bold uppercase text-black"
+                          className="text-[13px] text-gold hover:text-gold-light"
                         >
                           Guardar
                         </button>
@@ -582,7 +573,7 @@ export default function IndicadoresPage() {
                             inUse: selectedPopular?.inUse || 1,
                           })
                         }
-                        className="rounded-lg bg-gold px-3 py-1.5 text-[11px] font-bold uppercase text-black"
+                        className="text-[13px] text-gold hover:text-gold-light"
                       >
                         Añadir a mi lista
                       </button>

@@ -77,9 +77,9 @@ export default function RegisterPage() {
         {/* Mobile Logo View */}
         <div className="lg:hidden flex items-center gap-3 mb-8">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gold text-black font-black text-sm">
-            AT
+            OR
           </div>
-          <span className="text-lg font-bold text-white">AutoTrade</span>
+          <span className="text-lg font-bold text-white">Orion</span>
         </div>
 
         {/* Form Main Area */}
@@ -246,7 +246,7 @@ export default function RegisterPage() {
 
         {/* Footer */}
         <div className="text-center text-[10px] text-zinc-600 mt-4">
-          &copy; {new Date().getFullYear()} AutoTrade. Todos los derechos reservados.
+          &copy; {new Date().getFullYear()} Orion. Todos los derechos reservados.
         </div>
       </div>
     </div>

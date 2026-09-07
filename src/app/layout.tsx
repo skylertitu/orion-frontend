@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Auto Trading",
-  description: "Plataforma de trading automático",
+  title: "Orion",
+  description: "Escritorio de trading multi-broker",
 };
 
 export default function RootLayout({

@@ -19,8 +19,8 @@ export default function SenalesPage() {
       setReason(
         data?.reason ||
           (isPending
-            ? "El feed de señales queda listo. Lucy aún no está generando alertas."
-            : "Hay conexión con el servicio de señales.")
+            ? "Lucy apagada o sin servicio. En el backend: LUCY_MODE=local."
+            : "Conexión con el servicio de señales OK.")
       );
     }
     void check();
@@ -29,18 +29,18 @@ export default function SenalesPage() {
   return (
     <ModuleGate moduleId="lucy">
       <PlanGate capability="lucy_signals">
-        <div className="flex min-h-[calc(100vh-3.5rem)] w-full min-w-0 flex-col gap-6 bg-zinc-950 p-4 text-white sm:p-6">
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4">
-            <h1 className="text-xl font-black text-white">Señales</h1>
-            <p className="mt-1 text-xs text-zinc-400">
-              Alertas de compra y venta. Lucy analiza una vez; aquí ves el mismo feed, sin auto-trading.
+        <div className="flex w-full min-w-0 flex-col gap-6 text-white">
+          <div className="border-b border-white/10 pb-4">
+            <h1 className="text-2xl font-semibold tracking-tight text-white">Señales</h1>
+            <p className="mt-1 text-sm text-white/40">
+              Alertas de compra y venta del feed de Lucy. Sin auto-ejecución: tú decides en Operar.
             </p>
-            <p className="mt-1 text-xs text-zinc-500">{reason}</p>
+            <p className="mt-1 text-xs text-white/30">{reason}</p>
           </div>
 
           {pending && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
-              Todavía no hay generación automática. Cuando Lucy publique, aparecen aquí.
+            <div className="border-b border-white/10 pb-4 text-[13px] text-white/45">
+              El feed está listo. Cuando haya señales nuevas, aparecen abajo.
             </div>
           )}
 

@@ -10,10 +10,11 @@ import {
 } from "@/lib/solanaWallet";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { ModuleGlyph } from "@/components/ModuleGlyph";
 
-const META: Record<WalletProviderName, { label: string; icon: string }> = {
-  phantom: { label: "Phantom", icon: "\u{1F47B}" },
-  solflare: { label: "Solflare", icon: "\u2600\uFE0F" },
+const META: Record<WalletProviderName, { label: string }> = {
+  phantom: { label: "Phantom" },
+  solflare: { label: "Solflare" },
 };
 
 function short(addr: string) {
@@ -95,9 +96,10 @@ export default function WalletBadge() {
               type="button"
               disabled={busy}
               onClick={() => void handleConnect(n)}
-              className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-[10px] font-bold uppercase text-zinc-300 hover:border-gold hover:text-gold disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-white/80 hover:border-gold/50 hover:text-gold disabled:opacity-40"
             >
-              {META[n].icon} {META[n].label}
+              <ModuleGlyph id={n} className="h-3.5 w-3.5" />
+              {META[n].label}
             </button>
           ))
         ) : (
@@ -109,24 +111,19 @@ export default function WalletBadge() {
 
   return (
     <div className="flex items-center gap-2">
-      <span
-        className={`inline-block h-1.5 w-1.5 rounded-full ${linked ? "bg-emerald-400" : "bg-amber-400"}`}
-      />
-      <span className="text-[10px] font-semibold text-zinc-300">
-        {walletName ? META[walletName].icon : ""} {short(wallet)}
+      <span className={`inline-block h-1.5 w-1.5 rounded-full ${linked ? "bg-emerald-400" : "bg-amber-400"}`} />
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
+        {walletName ? <ModuleGlyph id={walletName} className="h-3.5 w-3.5" /> : null}
+        {short(wallet)}
       </span>
-      {!linked && (
-        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-          sin vincular
-        </span>
-      )}
+      {!linked && <span className="text-[10px] text-amber-300">sin vincular</span>}
       <button
         type="button"
         disabled={busy}
         onClick={() => void handleDisconnect()}
-        className="text-[10px] text-zinc-600 hover:text-red-400 disabled:opacity-40"
+        className="text-[10px] text-zinc-500 hover:text-red-400 disabled:opacity-40"
       >
-        \u2715
+        Salir
       </button>
     </div>
   );

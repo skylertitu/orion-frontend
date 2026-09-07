@@ -80,7 +80,7 @@ export default function DeskNavDropdown() {
           className="absolute left-0 top-[calc(100%+8px)] z-[80] w-64 overflow-hidden rounded-2xl border border-zinc-800 bg-[#0b0f18] p-2 shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
         >
           <div className="mb-2 border-b border-zinc-800/80 px-3 py-2">
-            <div className="text-[10px] uppercase tracking-[0.18em] text-zinc-500">AutoTrade</div>
+            <div className="text-[10px] uppercase tracking-[0.18em] text-zinc-500">Orion</div>
             <div className="truncate text-xs font-semibold text-white">{displayName(user)}</div>
           </div>
           <nav className="max-h-[min(70vh,28rem)] space-y-0.5 overflow-y-auto">

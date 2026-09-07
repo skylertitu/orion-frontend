@@ -195,6 +195,17 @@ export const api = {
       request(`/strategies/${id}`, {
         method: "DELETE",
       }),
+    backtest: (data: {
+      broker?: "binance" | "bybit";
+      symbol: string;
+      interval?: string;
+      limit?: number;
+      config: Record<string, unknown>;
+    }) =>
+      request<BacktestResult>("/research/backtest", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
   },
   mt: {
     status: () => request<{ connected: boolean; message: string }>("/mt/status"),
@@ -322,6 +333,37 @@ export const api = {
       return request<SignalRecord[]>(`/signals/${userId}${q ? `?${q}` : ""}`);
     },
   },
+  billing: {
+    status: () =>
+      request<{
+        stripeConfigured: boolean;
+        prices: { builder: boolean; signals: boolean; analyst: boolean };
+        message: string;
+      }>("/billing/status"),
+    mine: () => request<PlanRequestRow[]>("/billing/requests/mine"),
+    request: (plan: "builder" | "signals" | "analyst", note?: string) =>
+      request<{ id: number; plan: string; label: string; status: string }>("/billing/requests", {
+        method: "POST",
+        body: JSON.stringify({ plan, note }),
+      }),
+    checkout: (plan: "builder" | "signals" | "analyst") =>
+      request<{
+        mode: "stripe" | "interest";
+        url?: string;
+        sessionId?: string;
+        plan: string;
+        id?: number;
+        label?: string;
+      }>("/billing/checkout", {
+        method: "POST",
+        body: JSON.stringify({ plan }),
+      }),
+    confirm: (sessionId: string) =>
+      request<{ applied: boolean; plan?: string; sessionId: string }>("/billing/confirm", {
+        method: "POST",
+        body: JSON.stringify({ sessionId }),
+      }),
+  },
   admin: {
     stats: () => request<AdminStats>("/admin/stats"),
     users: (params?: { page?: number; limit?: number; search?: string }) => {
@@ -343,10 +385,15 @@ export const api = {
       request(`/admin/users/${id}/promote`, { method: "POST" }),
     demote: (id: number) =>
       request(`/admin/users/${id}/demote`, { method: "POST" }),
-    setPlan: (id: number, plan: "analyst" | "signals" | "builder") =>
+    setPlan: (id: number, plan: "free" | "builder" | "signals" | "analyst") =>
       request(`/admin/users/${id}/plan`, {
         method: "POST",
         body: JSON.stringify({ plan }),
+      }),
+    planRequests: () => request<PlanRequestRow[]>("/admin/plan-requests"),
+    fulfillPlanRequest: (id: number) =>
+      request<{ requestId: number; userId: number; plan: string }>(`/admin/plan-requests/${id}/fulfill`, {
+        method: "POST",
       }),
     system: () => request<SystemOverview>("/admin/system", { timeoutMs: 25000 }),
     toggleModule: (id: string, enabled: boolean, note?: string) =>
@@ -525,6 +572,28 @@ export interface StrategyConfig {
   zscore_exit?: number;
 }
 
+export interface BacktestTrade {
+  side: "buy" | "sell";
+  entryTime: number;
+  exitTime: number;
+  entryPrice: number;
+  exitPrice: number;
+  pnlPct: number;
+  reason: string;
+}
+
+export interface BacktestResult {
+  broker: string;
+  symbol: string;
+  interval: string;
+  candles: number;
+  trades: BacktestTrade[];
+  winRate: number;
+  totalPnlPct: number;
+  maxDrawdownPct: number;
+  via: "ccxt" | "binance_public";
+}
+
 export interface StrategyRecord {
   id: number;
   userId: number;
@@ -570,12 +639,22 @@ export interface LucyAnalysis {
   trend: "bullish" | "bearish" | "neutral";
 }
 
+export interface PlanRequestRow {
+  id: number;
+  userId: number;
+  requestedPlan: string;
+  status: string;
+  note?: string | null;
+  createdAt?: string;
+  user?: { id: number; username: string; email: string; plan?: string | null } | null;
+}
+
 export interface AdminUser {
   id: number;
   username: string;
   email: string;
   role: "user" | "admin" | "superadmin";
-  plan?: "analyst" | "signals" | "builder" | null;
+  plan?: "free" | "builder" | "signals" | "analyst" | null;
   balance: number;
   firstName?: string | null;
   lastName?: string | null;

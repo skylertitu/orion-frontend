@@ -3,7 +3,7 @@ export interface User {
   username: string;
   email: string;
   role: 'user' | 'admin' | 'superadmin';
-  plan?: 'analyst' | 'signals' | 'builder' | null;
+  plan?: 'free' | 'builder' | 'signals' | 'analyst' | null;
   firstName?: string;
   lastName?: string;
   phone?: string;

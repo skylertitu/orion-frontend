@@ -147,24 +147,30 @@ export default function PerfilPage() {
   }
 
   return (
-    <div className="flex min-h-screen w-full min-w-0 flex-col gap-6 bg-[#07090e] p-4 text-white font-sans sm:p-6">
+    <div className="flex w-full min-w-0 flex-col gap-6 text-white font-sans">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/80 bg-[#0a0d16] p-4 backdrop-blur-md">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-xl font-black text-white">{t("profileTitle", locale)}</h1>
-            <span className="rounded-full bg-gold/10 px-2.5 py-0.5 text-xs font-bold text-gold border border-gold/20">
+            <h1 className="text-2xl font-semibold tracking-tight text-white">{t("profileTitle", locale)}</h1>
+            <span className="text-[12px] text-gold">
               {profile?.role?.toUpperCase() || "TRADER"}
             </span>
           </div>
-          <p className="text-xs text-zinc-400">{t("profileHint", locale)}</p>
-          <div className="mt-3 flex gap-2">
-            <span className="rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-semibold text-gold">
+          <p className="mt-1 text-sm text-white/40">{t("profileHint", locale)}</p>
+          <div className="mt-3 flex gap-4">
+            <span className="text-[13px] text-gold">
               Perfil
             </span>
             <Link
+              href="/planes"
+              className="text-[13px] text-white/40 hover:text-gold"
+            >
+              Planes
+            </Link>
+            <Link
               href="/ajustes"
-              className="rounded-xl border border-zinc-800 bg-black/40 px-3 py-2 text-xs font-semibold text-zinc-300 hover:border-gold/40 hover:text-gold"
+              className="text-[13px] text-white/40 hover:text-gold"
             >
               {t("navPreferencias", locale)}
             </Link>
@@ -205,9 +211,16 @@ export default function PerfilPage() {
                       ? "Administrador (Lucy / desk)"
                       : userPlan(profile)
                         ? PLAN_LABELS[userPlan(profile)!]
-                        : "Builder"}
+                        : "Gratis"}
                 </span>
               </div>
+              {!isStaff(profile) && (
+                <div className="pt-3">
+                  <Link href="/planes" className="text-[12px] text-gold hover:text-gold-light">
+                    Ver planes y pedir upgrade →
+                  </Link>
+                </div>
+              )}
               <div className="flex justify-between py-1 border-b border-zinc-800/40">
                 <span className="text-zinc-500">Último Acceso:</span>
                 <span className="text-zinc-300">
@@ -271,7 +284,7 @@ export default function PerfilPage() {
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
                     placeholder="Carlos"
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-2.5 text-xs text-white outline-none focus:border-gold"
+                    className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-xs text-white outline-none focus:border-gold [color-scheme:dark]"
                   />
                 </div>
 
@@ -282,7 +295,7 @@ export default function PerfilPage() {
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
                     placeholder="Romero"
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-2.5 text-xs text-white outline-none focus:border-gold"
+                    className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-xs text-white outline-none focus:border-gold [color-scheme:dark]"
                   />
                 </div>
               </div>
@@ -297,7 +310,7 @@ export default function PerfilPage() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+57 300 123 4567"
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-2.5 text-xs text-white outline-none focus:border-gold"
+                    className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-xs text-white outline-none focus:border-gold [color-scheme:dark]"
                   />
                 </div>
 
@@ -308,7 +321,7 @@ export default function PerfilPage() {
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
                     placeholder="Colombia"
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-2.5 text-xs text-white outline-none focus:border-gold"
+                    className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-xs text-white outline-none focus:border-gold [color-scheme:dark]"
                   />
                 </div>
               </div>
@@ -330,7 +343,7 @@ export default function PerfilPage() {
                   <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-2.5 text-xs text-white outline-none focus:border-gold"
+                    className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-xs text-white outline-none focus:border-gold [color-scheme:dark]"
                   >
                     {LOCALES.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -345,7 +358,7 @@ export default function PerfilPage() {
                   <select
                     value={timezone}
                     onChange={(e) => setTimezone(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-2.5 text-xs text-white outline-none focus:border-gold"
+                    className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-xs text-white outline-none focus:border-gold [color-scheme:dark]"
                   >
                     <option value="UTC-5">UTC-5 (Bogotá, Lima, Quito)</option>
                     <option value="UTC-6">UTC-6 (México)</option>
@@ -399,7 +412,7 @@ export default function PerfilPage() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-2.5 text-xs text-white outline-none focus:border-gold"
+                    className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-xs text-white outline-none focus:border-gold [color-scheme:dark]"
                   />
                 </div>
 
@@ -411,7 +424,7 @@ export default function PerfilPage() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-2.5 text-xs text-white outline-none focus:border-gold"
+                    className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-xs text-white outline-none focus:border-gold [color-scheme:dark]"
                   />
                 </div>
               </div>

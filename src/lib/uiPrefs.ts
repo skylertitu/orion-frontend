@@ -1,19 +1,27 @@
 const STORAGE_KEY = "orion_ui_ajustes_v2";
 
+export type DeskMode = "demo" | "live";
+
 export type UiPrefs = {
   confirmOrders: boolean;
   toastSound: boolean;
+  deskMode: DeskMode;
 };
 
 export const DEFAULT_UI_PREFS: UiPrefs = {
   confirmOrders: true,
   toastSound: false,
+  deskMode: "demo",
 };
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
 
 function normalize(raw: Partial<UiPrefs> | null | undefined): UiPrefs {
   return {
     confirmOrders: raw?.confirmOrders !== false,
     toastSound: Boolean(raw?.toastSound),
+    deskMode: raw?.deskMode === "live" ? "live" : "demo",
   };
 }
 
@@ -36,5 +44,19 @@ export function saveUiPrefs(patch: Partial<UiPrefs>): UiPrefs {
   } catch {
     /* ignore quota / private mode */
   }
+  listeners.forEach((fn) => fn());
   return next;
+}
+
+export function getDeskMode(): DeskMode {
+  return loadUiPrefs().deskMode;
+}
+
+export function setDeskMode(mode: DeskMode): DeskMode {
+  return saveUiPrefs({ deskMode: mode }).deskMode;
+}
+
+export function subscribeUiPrefs(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }

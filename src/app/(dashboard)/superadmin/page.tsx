@@ -121,15 +121,13 @@ export default function SuperadminPage() {
   if (!isSuperAdmin(me)) return null;
 
   return (
-    <div className="flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col gap-6 bg-[#07090e] p-4 text-white sm:p-6">
-      <div className="rounded-2xl border border-zinc-800/80 bg-[#0a0d16] p-5">
+    <div className="flex w-full min-w-0 flex-col gap-6 text-white">
+      <div className="border-b border-white/10 pb-4">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-black text-white">Superadmin</h1>
-          <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
-            Base de datos
-          </span>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">Superadmin</h1>
+          <span className="text-[12px] text-gold">Base de datos</span>
         </div>
-        <p className="mt-1 max-w-2xl text-xs text-zinc-400">
+        <p className="mt-1 max-w-2xl text-sm text-white/40">
           Bloquea cuentas, cambia roles y edita usuarios. El admin de desk sigue con Lucy y el motor.
         </p>
       </div>
@@ -228,7 +226,7 @@ export default function SuperadminPage() {
                             ? u.blockedReason || "Bloqueado"
                             : isStaff(u)
                               ? "Desk operativo"
-                              : PLAN_LABELS[u.plan || "builder"]}
+                              : PLAN_LABELS[u.plan || "free"]}
                         </p>
                       </div>
                     </div>

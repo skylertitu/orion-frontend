@@ -372,9 +372,8 @@ export default function LiveChart({
       const point: DrawingPoint = { time, price };
 
       if (tool === 'hline') {
-        const created: ChartDrawing = { id: `d_${Date.now()}`, type: 'hline', p1: point, color: '#f23645' };
-        persistDrawings([...drawingsRef.current, created], created.id);
-        setDrawTool('cursor');
+        const created: ChartDrawing = { id: `d_${Date.now()}`, type: 'hline', p1: point, color: '#d4af37' };
+        persistDrawings([...drawingsRef.current, created], null);
         return;
       }
 
@@ -388,11 +387,10 @@ export default function LiveChart({
         type: tool,
         p1: pendingPointRef.current,
         p2: point,
-        color: tool === 'fib' ? '#d4a843' : tool === 'rect' ? '#818cf8' : '#38bdf8',
+        color: tool === 'fib' ? '#d4af37' : tool === 'rect' ? '#71717a' : '#a1a1aa',
       };
       pendingPointRef.current = null;
-      persistDrawings([...drawingsRef.current, created], created.id);
-      setDrawTool('cursor');
+      persistDrawings([...drawingsRef.current, created], null);
     };
 
     const onMove = (param: MouseEventParams) => {
@@ -636,8 +634,10 @@ export default function LiveChart({
 
   function selectDrawTool(next: DrawingTool) {
     pendingPointRef.current = null;
+    setSelectedDrawingId(null);
+    selectedDrawingIdRef.current = null;
     setDrawTool(next);
-    drawingRef.current?.setDrawings(drawingsRef.current, null, selectedDrawingIdRef.current);
+    drawingRef.current?.setDrawings(drawingsRef.current, null, null);
   }
 
   function deleteSelectedDrawing() {
@@ -715,7 +715,7 @@ export default function LiveChart({
         <CandleIcon />
       </IconBtn>
       <IconBtn title="Tendencia (línea)" active={chartStyle === 'line'} onClick={() => changeChartStyle('line')}>
-        <TrendLineIcon />
+        <LineChartIcon />
       </IconBtn>
       {adminTools && (
         <>
@@ -776,10 +776,10 @@ export default function LiveChart({
             O <span className="text-zinc-300">{ohlc.open > 0 ? ohlc.open.toFixed(priceDecimals) : '—'}</span>
           </span>
           <span className="ml-2">
-            H <span className="text-[#089981]">{ohlc.high > 0 ? ohlc.high.toFixed(priceDecimals) : '—'}</span>
+            H <span className="text-gold">{ohlc.high > 0 ? ohlc.high.toFixed(priceDecimals) : '—'}</span>
           </span>
           <span className="ml-2">
-            L <span className="text-[#f23645]">{ohlc.low > 0 ? ohlc.low.toFixed(priceDecimals) : '—'}</span>
+            L <span className="text-zinc-500">{ohlc.low > 0 ? ohlc.low.toFixed(priceDecimals) : '—'}</span>
           </span>
           <span className="ml-2">
             C <span className="text-zinc-300">{ohlc.close > 0 ? ohlc.close.toFixed(priceDecimals) : '—'}</span>
@@ -789,7 +789,7 @@ export default function LiveChart({
               {item.title}{' '}
               <span
                 className={
-                  item.up === true ? 'text-[#089981]' : item.up === false ? 'text-[#f23645]' : 'text-gold'
+                  item.up === true ? 'text-gold' : item.up === false ? 'text-zinc-500' : 'text-gold'
                 }
               >
                 {Math.abs(item.value) >= 1000 ? item.value.toFixed(2) : item.value.toFixed(4)}
@@ -799,7 +799,7 @@ export default function LiveChart({
         </div>
         {drawTool !== 'cursor' && adminTools && (
           <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-gold/30 bg-zinc-950/90 px-3 py-1 text-[10px] font-semibold text-gold">
-            Dibuja con clics · Esc o Navegar para mover y elegir
+            Herramienta activa · Esc o Navegar para mover la gráfica
           </div>
         )}
         {drawTool === 'cursor' && selectedDrawingId && adminTools && (
@@ -819,7 +819,7 @@ export default function LiveChart({
   return (
     <div className={`overflow-hidden bg-[#0d0d0d] ${fill ? "flex h-full min-h-0" : "rounded-2xl border border-zinc-800/80 shadow-[0_0_40px_rgba(212,168,67,0.04)]"}`}>
       {fill && (
-        <aside className="flex w-11 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 bg-[#0a0d16] py-2">
+        <aside className="flex w-11 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 bg-[#0a0a0a] py-2">
           {tools}
         </aside>
       )}
@@ -829,7 +829,7 @@ export default function LiveChart({
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-sm font-semibold tracking-wide text-white">{symbol}</span>
           <span className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-            <span className={`inline-block h-1.5 w-1.5 rounded-full ${live ? 'bg-[#089981]' : 'bg-red-500'}`} />
+            <span className={`inline-block h-1.5 w-1.5 rounded-full ${live ? 'bg-gold' : 'bg-zinc-600'}`} />
             {live ? 'Live' : 'Sin datos'}
           </span>
           {scriptChips}
@@ -844,7 +844,7 @@ export default function LiveChart({
                 })
               : '—'}
           </span>
-          <span className={`font-mono text-sm font-medium ${isUp ? 'text-[#089981]' : 'text-[#f23645]'}`}>
+          <span className={`font-mono text-sm font-medium ${isUp ? 'text-gold' : 'text-zinc-500'}`}>
             {ohlc.close > 0 ? `${isUp ? '+' : ''}${changePct.toFixed(2)}%` : ''}
           </span>
         </div>
@@ -872,8 +872,10 @@ function IconBtn({
       type="button"
       title={title}
       onClick={onClick}
-      className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-        active ? 'bg-gold text-black' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
+      className={`flex h-8 w-8 items-center justify-center rounded-md transition ${
+        active
+          ? "bg-gold text-black shadow-[0_0_0_1px_rgba(212,175,55,0.35)]"
+          : "text-zinc-400 hover:bg-white/[0.06] hover:text-white"
       }`}
     >
       {children}
@@ -891,61 +893,70 @@ function ToolGlyph({ id }: { id: DrawingTool }) {
 
 function CursorIcon() {
   return (
-    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M8 11V8a2 2 0 114 0v3m0 0V9a2 2 0 114 0v2m0 0V10a2 2 0 114 0v5.5a4.5 4.5 0 01-4.5 4.5H11a5 5 0 01-5-5V11a2 2 0 114 0"
-      />
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M5.5 3.2 18.8 12.1a.7.7 0 0 1-.3 1.3l-5.2.2-2.5 6.4a.7.7 0 0 1-1.3-.1L5.5 3.2Z" />
     </svg>
   );
 }
 
 function HLineIcon() {
   return (
-    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 12h16M7 8v8M17 8v8" />
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path strokeLinecap="round" d="M3 12h18" />
+      <path strokeLinecap="round" d="M7 8v8M17 8v8" />
     </svg>
   );
 }
 
 function TrendLineIcon() {
   return (
-    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 17l6-6 4 3 6-8" />
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path strokeLinecap="round" d="M4 18 20 6" />
+      <circle cx="4" cy="18" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="20" cy="6" r="1.6" fill="currentColor" stroke="none" />
     </svg>
   );
 }
 
 function FibIcon() {
   return (
-    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 6h14M5 10h14M5 14h10M5 18h6" />
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path strokeLinecap="round" d="M4 5h16M4 10h16M4 14h11M4 19h7" />
     </svg>
   );
 }
 
 function RectIcon() {
   return (
-    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 7h14v10H5z" />
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="4.5" y="6.5" width="15" height="11" rx="1.2" />
     </svg>
   );
 }
 
 function CandleIcon() {
   return (
-    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 4v16M16 7v10M6 8h4v8H6zM14 10h4v5h-4z" />
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path strokeLinecap="round" d="M8 3v18M16 5v14" />
+      <rect x="5.5" y="7" width="5" height="9" rx="0.6" fill="currentColor" stroke="none" />
+      <rect x="13.5" y="9" width="5" height="7" rx="0.6" fill="currentColor" fillOpacity="0.35" stroke="currentColor" />
+    </svg>
+  );
+}
+
+function LineChartIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5 8.5 11l4 3.5L21 6.5" />
     </svg>
   );
 }
 
 function TrashIcon() {
   return (
-    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 7h14M9 7V5h6v2m-8 0l1 12h8l1-12" />
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 7h14M9.5 7V5.5h5V7M8 7l.8 12h6.4L16 7" />
+      <path strokeLinecap="round" d="M10.5 11v5M13.5 11v5" />
     </svg>
   );
 }

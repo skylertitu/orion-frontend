@@ -152,13 +152,12 @@ export default function DashboardPage() {
   if (!isStaff(user)) return null;
 
   return (
-    <div className="relative min-h-full min-w-0 overflow-hidden bg-[#07090e] font-sans text-white">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_at_top,_rgba(212,168,67,0.10),transparent_58%)]" />
-      <div className="relative mx-auto flex w-full max-w-[1400px] flex-col gap-8 p-5 sm:p-8">
+    <div className="relative min-w-0 font-sans text-white">
+      <div className="relative flex w-full flex-col gap-8">
         <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-gold/80">
-              AutoTrade desk
+              Orion desk
             </p>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
               {greetingForHour()}, {displayName}

@@ -44,7 +44,7 @@ function ResetPasswordForm() {
       return;
     }
     if (!isFirebaseConfigured()) {
-      toast.error("Firebase no está configurado. Usa el enlace de AutoTrade.");
+      toast.error("Firebase no está configurado. Usa el enlace de Orion.");
       setCheckingCode(false);
       return;
     }
@@ -61,10 +61,10 @@ function ResetPasswordForm() {
       .catch(() => {
         if (!cancelled) {
           toast.error(
-            "Este enlace de Firebase ya expiró o Gmail lo usó al escanearlo. Vuelve a Recuperar contraseña y usa el botón de AutoTrade."
+            "Este enlace de Firebase ya expiró o Gmail lo usó al escanearlo. Vuelve a Recuperar contraseña y usa el botón de Orion."
           );
           setOobError(
-            "Este enlace de Firebase ya expiró o Gmail lo usó al escanearlo. Vuelve a Recuperar contraseña y usa el botón de AutoTrade."
+            "Este enlace de Firebase ya expiró o Gmail lo usó al escanearlo. Vuelve a Recuperar contraseña y usa el botón de Orion."
           );
         }
       })
@@ -96,7 +96,7 @@ function ResetPasswordForm() {
         const auth = getFirebaseAuth();
         await confirmPasswordReset(auth, oobCode, newPassword);
         if (!emailHint) {
-          toast.error("No se pudo identificar el correo. Usa el enlace de AutoTrade.");
+          toast.error("No se pudo identificar el correo. Usa el enlace de Orion.");
           setLoading(false);
           return;
         }
@@ -104,7 +104,7 @@ function ResetPasswordForm() {
         const idToken = await cred.user.getIdToken();
         const res = await api.auth.resetPasswordFromFirebase(idToken, newPassword);
         if (!res.success) {
-          toast.error(res.error || "La clave de Firebase cambió, pero AutoTrade no se actualizó.");
+          toast.error(res.error || "La clave de Firebase cambió, pero Orion no se actualizó.");
           setLoading(false);
           return;
         }
@@ -112,7 +112,7 @@ function ResetPasswordForm() {
         setTimeout(() => router.push("/"), 2000);
       } catch {
         toast.error(
-          "No se pudo usar este enlace de Firebase. Vuelve a Recuperar contraseña y abre el botón de AutoTrade."
+          "No se pudo usar este enlace de Firebase. Vuelve a Recuperar contraseña y abre el botón de Orion."
         );
       }
       setLoading(false);
@@ -143,7 +143,7 @@ function ResetPasswordForm() {
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gold text-black font-black text-lg shadow-xl shadow-gold/20">
               AT
             </div>
-            <span className="text-xl font-bold tracking-wide text-white">AutoTrade</span>
+            <span className="text-xl font-bold tracking-wide text-white">Orion</span>
           </Link>
         </div>
 
@@ -159,7 +159,7 @@ function ResetPasswordForm() {
 
           {oobError && (
             <Link href="/forgot-password" className="inline-block text-xs font-bold text-gold hover:underline">
-              Generar enlace de AutoTrade →
+              Generar enlace de Orion →
             </Link>
           )}
 
@@ -199,7 +199,7 @@ function ResetPasswordForm() {
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Ej: AutoTrade#2026"
+                    placeholder="Ej: Orion#2026"
                     className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-3 pr-10 text-xs text-white placeholder-zinc-500 outline-none focus:border-gold transition-all"
                   />
                   <button
@@ -221,7 +221,7 @@ function ResetPasswordForm() {
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Ej: AutoTrade#2026"
+                  placeholder="Ej: Orion#2026"
                   className={`w-full rounded-xl border bg-[#111726] px-4 py-3 text-xs text-white placeholder-zinc-500 outline-none transition-all ${
                     confirmPassword && !passwordsMatch
                       ? "border-red-500 focus:border-red-500"

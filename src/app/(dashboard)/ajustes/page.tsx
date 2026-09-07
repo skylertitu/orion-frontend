@@ -74,18 +74,18 @@ export default function AjustesPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col gap-6 bg-[#07090e] p-4 text-white sm:p-6">
-      <div className="rounded-2xl border border-zinc-800/80 bg-[#0a0d16] p-5">
-        <h1 className="text-xl font-black text-white">{t("prefsTitle", locale)}</h1>
-        <p className="mt-0.5 text-xs text-zinc-400">{t("prefsHint", locale)}</p>
-        <div className="mt-4 flex gap-2">
+    <div className="flex w-full min-w-0 flex-col gap-6 text-white">
+      <div className="border-b border-white/10 pb-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-white">{t("prefsTitle", locale)}</h1>
+        <p className="mt-1 text-sm text-white/40">{t("prefsHint", locale)}</p>
+        <div className="mt-4 flex gap-4">
           <Link
             href="/perfil"
-            className="rounded-xl border border-zinc-800 bg-black/40 px-3 py-2 text-xs font-semibold text-zinc-300 hover:border-gold/40 hover:text-gold"
+            className="text-[13px] text-white/40 hover:text-gold"
           >
             {t("navPerfil", locale)}
           </Link>
-          <span className="rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-xs font-semibold text-gold">
+          <span className="text-[13px] text-gold">
             {t("navPreferencias", locale)}
           </span>
         </div>
@@ -102,8 +102,8 @@ export default function AjustesPage() {
               key={item.id}
               type="button"
               onClick={() => void changeLanguage(item.id)}
-              className={`rounded-xl px-3 py-2 text-xs font-bold ${
-                locale === item.id ? "bg-gold text-black" : "border border-zinc-800 text-zinc-400 hover:text-white"
+              className={`px-1 py-1 text-[13px] ${
+                locale === item.id ? "text-gold" : "text-white/40 hover:text-white"
               }`}
             >
               {item.native}
@@ -171,7 +171,7 @@ export default function AjustesPage() {
             type="button"
             onClick={save}
             disabled={saving}
-            className="rounded-xl bg-gold px-5 py-2 text-xs font-bold text-black hover:bg-gold/90 disabled:opacity-50"
+            className="text-[13px] text-gold hover:text-gold-light disabled:opacity-40"
           >
             {saving ? t("saving", locale) : t("save", locale)}
           </button>

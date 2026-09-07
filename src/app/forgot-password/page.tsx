@@ -20,7 +20,7 @@ export default function ForgotPasswordPage() {
     const res = await api.auth.forgotPassword(email.trim());
 
     if (res.success) {
-      toast.success("Pide un enlace nuevo aquí y ábrelo en AutoTrade. No uses la página blanca de Firebase.");
+      toast.success("Pide un enlace nuevo aquí y ábrelo en Orion. No uses la página blanca de Firebase.");
       setGoogleAccount(Boolean(res.data?.googleAccount));
       if (res.data?.resetUrl) {
         setResetUrl(res.data.resetUrl);
@@ -42,7 +42,7 @@ export default function ForgotPasswordPage() {
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gold text-black font-black text-lg shadow-xl shadow-gold/20">
               AT
             </div>
-            <span className="text-xl font-bold tracking-wide text-white">AutoTrade</span>
+            <span className="text-xl font-bold tracking-wide text-white">Orion</span>
           </Link>
         </div>
 
@@ -50,7 +50,7 @@ export default function ForgotPasswordPage() {
           <div>
             <h1 className="text-2xl font-bold text-white tracking-tight">Recuperar Contraseña</h1>
             <p className="text-xs text-zinc-400 mt-1">
-              El correo de Gmail abre Firebase, no AutoTrade. Gmail suele invalidar ese enlace al
+              El correo de Gmail abre Firebase, no Orion. Gmail suele invalidar ese enlace al
               escanearlo. Usa el botón de esta pantalla.
             </p>
           </div>
@@ -67,7 +67,7 @@ export default function ForgotPasswordPage() {
                   href={resetUrl}
                   className="inline-block rounded-lg bg-gold px-3 py-1.5 text-xs font-bold text-black hover:bg-gold-light"
                 >
-                  Restablecer contraseña en AutoTrade →
+                  Restablecer contraseña en Orion →
                 </Link>
               )}
             </div>
@@ -91,7 +91,7 @@ export default function ForgotPasswordPage() {
               disabled={loading}
               className="w-full rounded-xl bg-gold hover:bg-gold-light py-3 text-xs font-bold text-black transition-all shadow-lg shadow-gold/20 disabled:opacity-50"
             >
-              {loading ? "Generando enlace..." : "Generar enlace de AutoTrade"}
+              {loading ? "Generando enlace..." : "Generar enlace de Orion"}
             </button>
           </form>
 

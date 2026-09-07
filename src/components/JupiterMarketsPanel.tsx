@@ -22,8 +22,10 @@ import {
   signWalletMessage,
   getActiveWallet,
 } from "@/lib/solanaWallet";
+import { loadUiPrefs } from "@/lib/uiPrefs";
 import { toast } from "@/lib/toast";
 import { safeExternalUrl } from "@/lib/safeUrl";
+import { ModuleGlyph } from "@/components/ModuleGlyph";
 
 function money(value: number | null, digits = 4): string {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -43,9 +45,9 @@ function explorerTx(hash: string, cluster?: string): string {
   return safeExternalUrl(url) || "";
 }
 
-const WALLET_META: Record<WalletProviderName, { label: string; icon: string; url: string }> = {
-  phantom: { label: "Phantom", icon: "👻", url: "https://phantom.app/download" },
-  solflare: { label: "Solflare", icon: "☀️", url: "https://solflare.com/download" },
+const WALLET_META: Record<WalletProviderName, { label: string; url: string }> = {
+  phantom: { label: "Phantom", url: "https://phantom.app/download" },
+  solflare: { label: "Solflare", url: "https://solflare.com/download" },
 };
 
 export default function JupiterMarketsPanel() {
@@ -70,7 +72,8 @@ export default function JupiterMarketsPanel() {
   const [output, setOutput] = useState("USDC");
   const [amount, setAmount] = useState("0.1");
 
-  const demoMode = (network?.executionMode || "demo") !== "live";
+  const demoMode =
+    loadUiPrefs().deskMode === "demo" || (network?.executionMode || "demo") !== "live";
   const cluster = network?.cluster || "devnet";
   const walletLabel = walletName ? WALLET_META[walletName].label : "";
 
@@ -307,9 +310,14 @@ export default function JupiterMarketsPanel() {
                 type="button"
                 onClick={() => void handleConnect(name)}
                 disabled={connecting || linking}
-                className="rounded-xl border border-zinc-700 px-3 py-2 text-[11px] font-bold uppercase text-zinc-200 hover:border-gold hover:text-gold disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-semibold uppercase text-zinc-200 hover:border-gold hover:text-gold disabled:opacity-40"
               >
-                {connecting ? "Abriendo..." : `${WALLET_META[name].icon} ${WALLET_META[name].label}`}
+                {connecting ? "Abriendo..." : (
+                  <>
+                    <ModuleGlyph id={name} className="h-3.5 w-3.5" />
+                    {WALLET_META[name].label}
+                  </>
+                )}
               </button>
             ))
           ) : !wallet ? (
@@ -318,17 +326,27 @@ export default function JupiterMarketsPanel() {
                 type="button"
                 onClick={() => void handleConnect("phantom")}
                 disabled={connecting || linking}
-                className="rounded-xl border border-zinc-700 px-3 py-2 text-[11px] font-bold uppercase text-zinc-200 hover:border-gold hover:text-gold disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-semibold uppercase text-zinc-200 hover:border-gold hover:text-gold disabled:opacity-40"
               >
-                {connecting ? "Abriendo..." : "👻 Phantom"}
+                {connecting ? "Abriendo..." : (
+                  <>
+                    <ModuleGlyph id="phantom" className="h-3.5 w-3.5" />
+                    Phantom
+                  </>
+                )}
               </button>
               <button
                 type="button"
                 onClick={() => void handleConnect("solflare")}
                 disabled={connecting || linking}
-                className="rounded-xl border border-zinc-700 px-3 py-2 text-[11px] font-bold uppercase text-zinc-200 hover:border-gold hover:text-gold disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-semibold uppercase text-zinc-200 hover:border-gold hover:text-gold disabled:opacity-40"
               >
-                {connecting ? "Abriendo..." : "☀️ Solflare"}
+                {connecting ? "Abriendo..." : (
+                  <>
+                    <ModuleGlyph id="solflare" className="h-3.5 w-3.5" />
+                    Solflare
+                  </>
+                )}
               </button>
             </>
           ) : (
@@ -336,13 +354,18 @@ export default function JupiterMarketsPanel() {
               type="button"
               onClick={() => void handleConnect(walletName!)}
               disabled={connecting || linking}
-              className="rounded-xl border border-zinc-700 px-3 py-2 text-[11px] font-bold uppercase text-zinc-200 hover:border-gold hover:text-gold disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-semibold uppercase text-zinc-200 hover:border-gold hover:text-gold disabled:opacity-40"
             >
               {connecting || linking
                 ? linking
                   ? "Firmando..."
                   : "Abriendo..."
-                : `${WALLET_META[walletName!].icon} ${shortAddr(wallet)}`}
+                : (
+                  <>
+                    <ModuleGlyph id={walletName!} className="h-3.5 w-3.5" />
+                    {shortAddr(wallet)}
+                  </>
+                )}
             </button>
           )}
         </div>

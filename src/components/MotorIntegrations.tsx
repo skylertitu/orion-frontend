@@ -4,6 +4,18 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { api, type JupiterStatus, type SystemModuleStatus, type SystemOverview } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { ModuleGlyph, moduleKind } from "@/components/ModuleGlyph";
+
+function healthTone(_mod: SystemModuleStatus): string {
+  return "border-white/[0.06] bg-white/[0.03]";
+}
+
+function statusDot(mod: SystemModuleStatus): string {
+  if (!mod.enabled) return "bg-white/20";
+  if (mod.health === "ok") return "bg-white/45";
+  if (mod.health === "pending") return "bg-white/25";
+  return "bg-white/55";
+}
 
 export default function MotorIntegrations() {
   const [data, setData] = useState<SystemOverview | null>(null);
@@ -51,33 +63,34 @@ export default function MotorIntegrations() {
     setBusy(null);
   }
 
+  const modules = data?.modules || [];
+  const onchain = modules.filter((m) => moduleKind(m.id) === "onchain" && m.id !== "jupiter");
+  const rest = modules.filter((m) => moduleKind(m.id) !== "onchain");
+
   return (
-    <div className="space-y-5">
+    <div className="w-full space-y-6">
       <div>
-        <h2 className="text-lg font-black text-white">Integraciones</h2>
-        <p className="text-sm text-zinc-400">
-          Conectores del motor. Desde aquí se apagan para usuarios y se pega la API key de Jupiter Portal.
+        <p className="text-[11px] tracking-wide text-white/35">Protocolos</p>
+        <h2 className="mt-1 text-lg font-semibold text-white">Integraciones</h2>
+        <p className="mt-1 max-w-xl text-sm text-white/40">
+          Conectores del desk. On-chain primero (Jupiter / Solana). Brokers CEX quedan como extra.
         </p>
       </div>
 
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+      <article className="border-b border-white/[0.06] pb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="font-bold text-white">Jupiter (Solana)</h3>
-            <p className="text-xs text-zinc-500">
-              Precios y rutas de swap. Crea la key en portal.jup.ag → API Keys y pégala aquí.
-              Demo usa Devnet + simulación; Live pide firma Phantom en Mainnet.
-            </p>
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center text-white/45">
+              <ModuleGlyph id="jupiter" className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="font-medium text-white/90">Jupiter (Solana)</h3>
+              <p className="text-xs text-white/35">
+                Rutas de swap. Key en portal.jup.ag. Demo = Devnet simulado. Live = firma Phantom en Mainnet.
+              </p>
+            </div>
           </div>
-          <span
-            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-              loading && !jupiter
-                ? "border-zinc-600 bg-zinc-800 text-zinc-300"
-                : jupiter?.connected
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-amber-500/40 bg-amber-500/15 text-amber-300"
-            }`}
-          >
+          <span className="text-[12px] text-white/40">
             {loading && !jupiter
               ? "Cargando"
               : jupiter?.connected
@@ -103,70 +116,112 @@ export default function MotorIntegrations() {
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder="Pega la API key de Jupiter"
-            className="flex-1 rounded-xl border border-zinc-800 bg-black px-3 py-2 text-sm text-white outline-none focus:border-gold"
+            className="flex-1 rounded-xl border border-white/10 bg-transparent px-3 py-2 text-sm text-white outline-none focus:border-white/25"
           />
           <button
             type="submit"
             disabled={busy === "jupiter-key" || !apiKey.trim()}
-            className="rounded-xl bg-gold px-4 py-2 text-[11px] font-bold uppercase text-black disabled:opacity-40"
+            className="text-[13px] text-white/80 hover:text-white disabled:opacity-40"
           >
             {busy === "jupiter-key" ? "Guardando..." : "Guardar key"}
           </button>
         </form>
-        <div className="mt-3 flex gap-3 text-[11px]">
-          <a href="https://portal.jup.ag" target="_blank" rel="noreferrer" className="text-gold hover:underline">
+        <div className="mt-3 flex gap-4 text-[12px]">
+          <a href="https://portal.jup.ag" target="_blank" rel="noreferrer" className="text-white/50 hover:text-white">
             Abrir Jupiter Portal
           </a>
-          <Link href="/trading?tab=jupiter" className="text-zinc-400 hover:text-white">
+          <Link href="/trading?tab=jupiter" className="text-white/35 hover:text-white">
             Ver mercados
           </Link>
         </div>
-      </div>
+      </article>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {(data?.modules || []).map((mod) => (
-          <article key={mod.id} className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-white">{mod.name}</h3>
-                <p className="text-[11px] text-zinc-500">{mod.description}</p>
-              </div>
-              <span className="text-[10px] font-bold uppercase text-zinc-400">{mod.label}</span>
-            </div>
-            {mod.detail && <p className="mt-2 text-xs text-zinc-300">{mod.detail}</p>}
-            {mod.error && <p className="mt-1 text-xs text-red-300">{mod.error}</p>}
-            <button
-              type="button"
-              disabled={busy === mod.id}
-              onClick={() => void toggle(mod)}
-              className={`mt-3 w-full rounded-xl px-3 py-2 text-[11px] font-bold uppercase disabled:opacity-40 ${
-                mod.enabled
-                  ? "border border-zinc-700 text-zinc-300 hover:border-red-500/40 hover:text-red-300"
-                  : "bg-gold text-black"
-              }`}
-            >
-              {mod.enabled ? "Apagar para usuarios" : "Activar para usuarios"}
-            </button>
-          </article>
-        ))}
-      </div>
+      {onchain.length > 0 && (
+        <section className="space-y-3">
+          <h3 className="text-[12px] text-white/35">On-chain</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {onchain.map((mod) => (
+              <IntegrationCard key={mod.id} mod={mod} busy={busy === mod.id} onToggle={() => void toggle(mod)} />
+            ))}
+          </div>
+        </section>
+      )}
 
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
-        <h3 className="text-sm font-bold text-white">Brokers CEX / MT5</h3>
-        <div className="mt-3 space-y-2">
+      <section className="space-y-3">
+        <h3 className="text-[12px] text-white/35">Módulos del desk</h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {rest.map((mod) => (
+            <IntegrationCard key={mod.id} mod={mod} busy={busy === mod.id} onToggle={() => void toggle(mod)} />
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[12px] text-white/35">Brokers CEX / MT5</h3>
+          <Link href="/cuentas" className="text-[12px] text-white/40 hover:text-white">
+            Cuentas
+          </Link>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {(data?.brokers || []).map((b) => (
-            <div key={b.id} className="flex items-center justify-between text-sm">
-              <span className="text-zinc-300">{b.label}</span>
-              <span className={b.connected ? "text-emerald-400" : "text-zinc-500"}>
-                {b.connected ? "conectado" : b.message || "offline"}
+            <div key={b.id} className="flex items-center gap-3 py-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center text-white/40">
+                <ModuleGlyph id={b.id} className="h-4 w-4" />
               </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm text-white/80">{b.label}</p>
+                <p className="text-[11px] text-white/35">
+                  {b.connected ? "conectado" : b.message || "offline"}
+                </p>
+              </div>
             </div>
           ))}
         </div>
-        <Link href="/cuentas" className="mt-3 inline-block text-[11px] font-bold uppercase text-gold hover:underline">
-          Administrar cuentas
-        </Link>
-      </div>
+      </section>
     </div>
+  );
+}
+
+function IntegrationCard({
+  mod,
+  busy,
+  onToggle,
+}: {
+  mod: SystemModuleStatus;
+  busy: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <article className={`flex flex-col rounded-2xl border p-4 ${healthTone(mod)}`}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center text-white/45">
+          <ModuleGlyph id={mod.id} className="h-4 w-4" />
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-white/40">
+          <span className={`h-1.5 w-1.5 rounded-full ${statusDot(mod)}`} />
+          {mod.label}
+        </span>
+      </div>
+      <h3 className="mt-3 text-sm font-medium leading-tight text-white/90">{mod.name}</h3>
+      <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-white/35">{mod.description}</p>
+      {mod.detail && <p className="mt-2 line-clamp-2 text-[12px] text-white/50">{mod.detail}</p>}
+      {mod.error && <p className="mt-1 line-clamp-2 text-[12px] text-white/50">{mod.error}</p>}
+      <div className="mt-auto flex items-center gap-4 pt-4">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onToggle}
+          className="text-[12px] text-white/40 hover:text-white disabled:opacity-40"
+        >
+          {busy ? "..." : mod.enabled ? "Apagar" : "Activar"}
+        </button>
+        {mod.href && (
+          <Link href={mod.href} className="text-[12px] text-white/35 hover:text-white">
+            Ir
+          </Link>
+        )}
+      </div>
+    </article>
   );
 }

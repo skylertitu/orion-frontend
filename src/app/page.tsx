@@ -45,9 +45,9 @@ export default function LoginPage() {
         {/* Mobile Logo View */}
         <div className="lg:hidden flex items-center gap-3 mb-8">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gold text-black font-black text-sm">
-            AT
+            OR
           </div>
-          <span className="text-lg font-black tracking-[0.18em] text-gold">AUTOTRADE</span>
+          <span className="text-lg font-black tracking-[0.18em] text-gold">ORION</span>
         </div>
 
         {/* Form Main Area */}
@@ -165,7 +165,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <div className="text-center text-[10px] text-zinc-600">
-          &copy; {new Date().getFullYear()} AutoTrade. Todos los derechos reservados.
+          &copy; {new Date().getFullYear()} Orion. Todos los derechos reservados.
         </div>
       </div>
     </div>

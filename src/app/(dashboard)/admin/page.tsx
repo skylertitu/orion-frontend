@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { toast } from "@/lib/toast";
-import { api, AdminUser, AdminStats } from "@/lib/api";
+import { api, AdminUser, AdminStats, type PlanRequestRow } from "@/lib/api";
 import { PLAN_LABELS, USER_PLANS, userPlan } from "@/lib/plans";
 import { isStaff, roleLabel } from "@/lib/roles";
 
@@ -13,6 +13,7 @@ export default function AdminPage() {
   const user = getUser();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [requests, setRequests] = useState<PlanRequestRow[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -32,16 +33,22 @@ export default function AdminPage() {
     setLoading(false);
   }, [search]);
 
+  const loadRequests = useCallback(async () => {
+    const res = await api.admin.planRequests();
+    if (res.success && res.data) setRequests(res.data);
+  }, []);
+
   useEffect(() => {
     void loadStats();
-  }, [loadStats]);
+    void loadRequests();
+  }, [loadStats, loadRequests]);
 
   useEffect(() => {
     const t = setTimeout(loadUsers, search ? 280 : 0);
     return () => clearTimeout(t);
   }, [loadUsers, search]);
 
-  async function handlePlan(u: AdminUser, plan: "analyst" | "signals" | "builder") {
+  async function handlePlan(u: AdminUser, plan: "free" | "builder" | "signals" | "analyst") {
     const res = await api.admin.setPlan(u.id, plan);
     toast[res.success ? "success" : "error"](
       res.success ? `${u.username} → ${PLAN_LABELS[plan]}` : res.error || "Error"
@@ -49,14 +56,26 @@ export default function AdminPage() {
     void loadUsers();
   }
 
+  async function fulfill(req: PlanRequestRow) {
+    const res = await api.admin.fulfillPlanRequest(req.id);
+    if (res.success) {
+      toast.success(res.message || "Plan activado");
+      void loadRequests();
+      void loadUsers();
+    } else {
+      toast.error(res.error || "No se pudo activar");
+    }
+  }
+
   if (!isStaff(user)) return null;
 
   return (
-    <div className="flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col gap-6 bg-[#07090e] p-4 text-white sm:p-6">
-      <div className="rounded-2xl border border-zinc-800/80 bg-[#0a0d16] p-5">
-        <h1 className="text-xl font-black text-white">Administración</h1>
-        <p className="mt-1 text-xs text-zinc-400">
-          Planes de usuario para el desk. Bloquear cuentas y cambiar roles está en Superadmin.
+    <div className="flex w-full min-w-0 flex-col gap-6 text-white">
+      <div className="border-b border-white/10 pb-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-white">Administración</h1>
+        <p className="mt-1 text-sm text-white/40">
+          Secciones de pago: Gratis, Indicadores, Señales y Analista. Lucy chat es gratis con cupo;
+          trading con Lucy pide Señales o Analista.
         </p>
       </div>
 
@@ -68,17 +87,45 @@ export default function AdminPage() {
             [stats.adminUsers, "Staff"],
             [stats.totalStrategies, "Estrategias"],
           ].map(([value, label]) => (
-            <div key={String(label)} className="rounded-2xl border border-zinc-800/80 bg-[#0a0d16] p-4">
-              <div className="text-2xl font-black text-white">{value}</div>
-              <div className="mt-0.5 text-[11px] uppercase tracking-wider text-zinc-500">{label}</div>
+            <div key={String(label)} className="border-b border-white/10 pb-3">
+              <div className="text-2xl font-semibold text-white">{value}</div>
+              <div className="mt-0.5 text-[11px] uppercase tracking-wider text-white/40">{label}</div>
             </div>
           ))}
         </div>
       )}
 
-      <div className="rounded-2xl border border-zinc-800/80 bg-[#0a0d16]">
-        <div className="flex flex-col gap-3 border-b border-zinc-800/80 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <h2 className="text-sm font-bold text-white">Usuarios y planes</h2>
+      {requests.length > 0 && (
+        <section className="border-t border-white/10 pt-6">
+          <h2 className="mb-3 text-[13px] text-white/50">
+            Solicitudes de plan ({requests.length})
+          </h2>
+          <ul className="divide-y divide-white/[0.06]">
+            {requests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm text-white">
+                    {r.user?.username || `#${r.userId}`} →{" "}
+                    {PLAN_LABELS[r.requestedPlan as keyof typeof PLAN_LABELS] || r.requestedPlan}
+                  </p>
+                  <p className="text-[12px] text-white/35">{r.user?.email}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void fulfill(r)}
+                  className="text-[13px] text-gold hover:text-gold-light"
+                >
+                  Activar
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="border-t border-white/10 pt-6">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-[13px] text-white/50">Usuarios y planes</h2>
           <input
             type="search"
             name="orion-admin-filter"
@@ -86,38 +133,42 @@ export default function AdminPage() {
             placeholder="Buscar..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-gold sm:max-w-xs"
+            className="w-full appearance-none border-b border-white/15 bg-transparent py-2 text-sm text-white outline-none focus:border-gold sm:max-w-xs [color-scheme:dark]"
           />
         </div>
 
         {loading ? (
-          <p className="px-5 py-12 text-center text-sm text-zinc-500">Cargando...</p>
+          <p className="py-8 text-sm text-white/35">Cargando...</p>
         ) : users.length === 0 ? (
-          <p className="px-5 py-12 text-center text-sm text-zinc-500">Sin usuarios</p>
+          <p className="py-8 text-sm text-white/35">Sin usuarios</p>
         ) : (
-          <div className="divide-y divide-zinc-800/70">
+          <div className="divide-y divide-white/[0.06]">
             {users.map((u) => (
-              <div key={u.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gold/30 bg-gold/10 text-[11px] font-black text-gold">
+              <div key={u.id} className="flex flex-wrap items-center gap-3 py-3.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold/15 text-[11px] font-black text-gold">
                   {u.username.slice(0, 2).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold text-white">
+                  <div className="truncate text-sm text-white">
                     {u.username}
-                    {u.blocked ? <span className="ml-2 text-[10px] uppercase text-red-400">bloqueado</span> : null}
+                    {u.blocked ? (
+                      <span className="ml-2 text-[10px] uppercase text-red-400">bloqueado</span>
+                    ) : null}
                   </div>
-                  <div className="truncate text-xs text-zinc-500">{u.email}</div>
+                  <div className="truncate text-xs text-white/35">{u.email}</div>
                 </div>
-                <span className="rounded-full border border-zinc-800 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                <span className="text-[10px] uppercase tracking-wider text-white/40">
                   {roleLabel(u.role)}
                 </span>
                 {isStaff(u) ? (
-                  <span className="text-xs text-zinc-500">desk</span>
+                  <span className="text-xs text-white/35">desk</span>
                 ) : (
                   <select
-                    value={userPlan(u) || "builder"}
-                    onChange={(e) => void handlePlan(u, e.target.value as "analyst" | "signals" | "builder")}
-                    className="rounded-xl border border-zinc-800 bg-[#111726] px-3 py-2 text-xs text-white outline-none focus:border-gold"
+                    value={userPlan(u) || "free"}
+                    onChange={(e) =>
+                      void handlePlan(u, e.target.value as "free" | "builder" | "signals" | "analyst")
+                    }
+                    className="appearance-none border-b border-white/15 bg-transparent py-1.5 text-xs text-white outline-none focus:border-gold [color-scheme:dark]"
                   >
                     {USER_PLANS.map((plan) => (
                       <option key={plan} value={plan}>

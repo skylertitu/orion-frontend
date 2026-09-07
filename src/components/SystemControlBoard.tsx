@@ -4,28 +4,26 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, type RiskLimits, type SystemModuleStatus, type SystemOverview } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { ModuleGlyph } from "@/components/ModuleGlyph";
 
-function tone(mod: SystemModuleStatus): string {
-  if (!mod.enabled) return "border-zinc-700 bg-zinc-900/80";
-  if (mod.health === "ok") return "border-emerald-500/30 bg-emerald-500/5";
-  if (mod.health === "pending") return "border-amber-500/30 bg-amber-500/5";
-  if (mod.health === "paused") return "border-zinc-700 bg-zinc-900/80";
-  return "border-red-500/30 bg-red-500/5";
+function tone(_mod: SystemModuleStatus): string {
+  return "border-white/[0.06] bg-white/[0.03]";
 }
 
-function pill(mod: SystemModuleStatus): string {
-  if (!mod.enabled) return "border-zinc-600 bg-zinc-800 text-zinc-300";
-  if (mod.health === "ok") return "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
-  if (mod.health === "pending") return "border-amber-500/40 bg-amber-500/15 text-amber-300";
-  if (mod.health === "paused") return "border-zinc-600 bg-zinc-800 text-zinc-300";
-  return "border-red-500/40 bg-red-500/15 text-red-300";
+function statusDot(mod: SystemModuleStatus): string {
+  if (!mod.enabled) return "bg-white/20";
+  if (mod.health === "ok") return "bg-gold";
+  if (mod.health === "pending") return "bg-white/35";
+  if (mod.health === "paused") return "bg-white/20";
+  return "bg-red-400";
 }
 
-function extraTone(ok: boolean | null): string {
-  if (ok == null) return "border-zinc-700 bg-zinc-900 text-zinc-400";
-  return ok
-    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-    : "border-red-500/30 bg-red-500/10 text-red-300";
+function statusText(mod: SystemModuleStatus): string {
+  if (!mod.enabled) return "text-white/30";
+  if (mod.health === "ok") return "text-gold";
+  if (mod.health === "pending") return "text-white/45";
+  if (mod.health === "paused") return "text-white/30";
+  return "text-red-300";
 }
 
 export default function SystemControlBoard({ compact = false }: { compact?: boolean }) {
@@ -169,9 +167,12 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {(data?.modules || []).map((mod) => (
             <div key={mod.id} className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${tone(mod)}`}>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-white">{mod.name}</p>
-                <p className={`truncate text-[10px] ${mod.error && mod.health === "down" ? "text-red-300" : "text-zinc-500"}`}>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white/50">
+                <ModuleGlyph id={mod.id} className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-white/90">{mod.name}</p>
+                <p className="truncate text-[10px] text-white/35">
                   {mod.detail || mod.error || mod.label}
                 </p>
               </div>
@@ -179,11 +180,7 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
                 type="button"
                 disabled={busy === mod.id}
                 onClick={() => void toggle(mod)}
-                className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold uppercase disabled:opacity-40 ${
-                  mod.enabled
-                    ? "border border-zinc-700 text-zinc-300 hover:border-red-500/40 hover:text-red-300"
-                    : "bg-gold text-black"
-                }`}
+                className="shrink-0 text-[11px] text-white/40 hover:text-white disabled:opacity-40"
               >
                 {busy === mod.id ? "..." : mod.enabled ? "Apagar" : "Activar"}
               </button>
@@ -238,57 +235,50 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
   }
 
   return (
-    <section className="space-y-4">
+    <section className="w-full space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black text-white">Control del motor</h2>
-          <p className="text-sm text-zinc-400">
+          <h2 className="text-lg font-semibold text-white">Control del motor</h2>
+          <p className="text-sm text-white/40">
             Resumen de lo que funciona y lo que no: Lucy, mercado, brokers, worker y cuentas. Apaga un módulo para los
             usuarios sin perder tu acceso de admin.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 text-[11px] font-bold uppercase">
-          <span className="rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1 text-red-300">{down} con error</span>
-          <span className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-amber-300">
-            {pending} pendientes
-          </span>
-          <span className="rounded-lg border border-zinc-700 px-2 py-1 text-zinc-400">{paused} apagados</span>
+        <div className="flex flex-wrap gap-4 text-[11px] text-white/35">
+          <span>{down} con error</span>
+          <span>{pending} pendientes</span>
+          <span>{paused} apagados</span>
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {(data?.modules || []).map((mod) => (
           <article key={mod.id} className={`flex flex-col rounded-2xl border p-4 ${tone(mod)}`}>
             <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-white">{mod.name}</h3>
-                <p className="text-[11px] text-zinc-500">{mod.description}</p>
-              </div>
-              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pill(mod)}`}>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white/45">
+                <ModuleGlyph id={mod.id} className="h-4 w-4" />
+              </span>
+              <span className={`inline-flex items-center gap-1.5 text-[11px] ${statusText(mod)}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${statusDot(mod)}`} />
                 {mod.label}
               </span>
             </div>
-            {mod.detail && <p className="mt-3 text-xs text-zinc-300">{mod.detail}</p>}
-            {mod.error && mod.error !== mod.detail && <p className="mt-2 text-xs text-red-300">{mod.error}</p>}
-            {mod.note && <p className="mt-2 text-[11px] text-zinc-500">Nota: {mod.note}</p>}
-            <div className="mt-4 flex items-center gap-2">
+            <h3 className="mt-3 text-sm font-medium leading-tight text-white/90">{mod.name}</h3>
+            <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-white/35">{mod.description}</p>
+            {mod.detail && <p className="mt-2 line-clamp-2 text-[12px] text-white/50">{mod.detail}</p>}
+            {mod.error && mod.error !== mod.detail && <p className="mt-1 line-clamp-2 text-[12px] text-white/55">{mod.error}</p>}
+            {mod.note && <p className="mt-1 text-[11px] text-white/30">Nota: {mod.note}</p>}
+            <div className="mt-auto flex items-center gap-4 pt-4">
               <button
                 type="button"
                 disabled={busy === mod.id}
                 onClick={() => void toggle(mod)}
-                className={`flex-1 rounded-xl px-3 py-2 text-[11px] font-bold uppercase tracking-wide disabled:opacity-40 ${
-                  mod.enabled
-                    ? "border border-zinc-700 text-zinc-300 hover:border-red-500/40 hover:text-red-300"
-                    : "bg-gold text-black"
-                }`}
+                className="text-[12px] text-white/40 hover:text-white disabled:opacity-40"
               >
-                {busy === mod.id ? "Cambiando..." : mod.enabled ? "Apagar para usuarios" : "Activar para usuarios"}
+                {busy === mod.id ? "..." : mod.enabled ? "Apagar" : "Activar"}
               </button>
               {mod.href && (
-                <Link
-                  href={mod.href}
-                  className="rounded-xl border border-zinc-800 px-3 py-2 text-[11px] font-bold uppercase text-zinc-400 hover:text-white"
-                >
+                <Link href={mod.href} className="text-[12px] text-white/35 hover:text-white">
                   Ir
                 </Link>
               )}
@@ -297,35 +287,21 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
         ))}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className={`rounded-xl border px-3 py-2 text-xs font-bold ${extraTone(data ? Boolean(data.extras?.database) : null)}`}>
-          Base de datos {!data ? "cargando" : data.extras?.database ? "ok" : "caída"}
-        </div>
-        <div className={`rounded-xl border px-3 py-2 text-xs font-bold ${extraTone(data ? Boolean(data.extras?.firebaseAdmin) : null)}`}>
-          Firebase admin {!data ? "cargando" : data.extras?.firebaseAdmin ? "ok" : "off"}
-        </div>
-        <div className={`rounded-xl border px-3 py-2 text-xs font-bold ${extraTone(data ? Boolean(data.extras?.firebaseAuth) : null)}`}>
-          Firebase auth {!data ? "cargando" : data.extras?.firebaseAuth ? "ok" : "off"}
-        </div>
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-white/35">
+        <span>Base de datos {!data ? "…" : data.extras?.database ? "ok" : "caída"}</span>
+        <span>Firebase admin {!data ? "…" : data.extras?.firebaseAdmin ? "ok" : "off"}</span>
+        <span>Firebase auth {!data ? "…" : data.extras?.firebaseAuth ? "ok" : "off"}</span>
       </div>
 
-      <form onSubmit={saveLimits} className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+      <form onSubmit={saveLimits} className="space-y-4 border-t border-white/[0.06] pt-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-white">Motor de riesgo</h3>
-            <p className="text-[11px] text-zinc-500">
+            <h3 className="text-sm font-medium text-white/90">Motor de riesgo</h3>
+            <p className="text-[12px] text-white/35">
               Corta órdenes nuevas del worker. Cerrar posiciones sigue permitido. 0 desactiva ese límite.
             </p>
           </div>
-          <span
-            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-              data?.risk?.pausedByRisk
-                ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                : data?.worker?.running
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-zinc-600 bg-zinc-800 text-zinc-300"
-            }`}
-          >
+          <span className="text-[12px] text-white/40">
             {data?.risk?.pausedByRisk
               ? "Pausado por riesgo"
               : !data
@@ -337,14 +313,14 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
         </div>
 
         {data?.risk?.pausedByRisk && data.risk.pauseReason && (
-          <p className="text-xs text-amber-300">{data.risk.pauseReason}</p>
+          <p className="text-xs text-white/45">{data.risk.pauseReason}</p>
         )}
         {data?.risk?.lastReject && (
-          <p className="text-xs text-red-300">Último rechazo: {data.risk.lastReject.reason}</p>
+          <p className="text-xs text-white/50">Último rechazo: {data.risk.lastReject.reason}</p>
         )}
 
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          <label className="text-[11px] text-zinc-500">
+          <label className="text-[11px] text-white/35">
             Pérdida diaria máx. (USD)
             <input
               type="number"
@@ -352,10 +328,10 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
               step="1"
               value={limits.maxDailyLossUsd}
               onChange={(e) => setLimits((f) => ({ ...f, maxDailyLossUsd: Number(e.target.value) }))}
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-black px-3 py-2 text-sm text-white"
+              className="mt-1 w-full rounded-xl border border-white/10 bg-transparent px-3 py-2 text-sm text-white outline-none focus:border-white/25"
             />
           </label>
-          <label className="text-[11px] text-zinc-500">
+          <label className="text-[11px] text-white/35">
             Tope por orden (USD)
             <input
               type="number"
@@ -363,10 +339,10 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
               step="1"
               value={limits.maxOrderUsd}
               onChange={(e) => setLimits((f) => ({ ...f, maxOrderUsd: Number(e.target.value) }))}
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-black px-3 py-2 text-sm text-white"
+              className="mt-1 w-full rounded-xl border border-white/10 bg-transparent px-3 py-2 text-sm text-white outline-none focus:border-white/25"
             />
           </label>
-          <label className="text-[11px] text-zinc-500">
+          <label className="text-[11px] text-white/35">
             Posiciones abiertas máx.
             <input
               type="number"
@@ -374,10 +350,10 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
               step="1"
               value={limits.maxOpenPositions}
               onChange={(e) => setLimits((f) => ({ ...f, maxOpenPositions: Number(e.target.value) }))}
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-black px-3 py-2 text-sm text-white"
+              className="mt-1 w-full rounded-xl border border-white/10 bg-transparent px-3 py-2 text-sm text-white outline-none focus:border-white/25"
             />
           </label>
-          <label className="text-[11px] text-zinc-500">
+          <label className="text-[11px] text-white/35">
             Racha de errores
             <input
               type="number"
@@ -385,22 +361,22 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
               step="1"
               value={limits.maxErrorStreak}
               onChange={(e) => setLimits((f) => ({ ...f, maxErrorStreak: Number(e.target.value) }))}
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-black px-3 py-2 text-sm text-white"
+              className="mt-1 w-full rounded-xl border border-white/10 bg-transparent px-3 py-2 text-sm text-white outline-none focus:border-white/25"
             />
           </label>
         </div>
 
-        <p className="text-[11px] text-zinc-500">
+        <p className="text-[11px] text-white/35">
           P&amp;L del día {data?.risk ? `${data.risk.dailyPnlUsd.toFixed(2)} USD` : "—"}
           {typeof data?.risk?.openPositions === "number" ? ` · ${data.risk.openPositions} abiertas` : ""}
           {typeof data?.risk?.errorStreak === "number" ? ` · racha ${data.risk.errorStreak}` : ""}
         </p>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-5">
           <button
             type="submit"
             disabled={busy === "risk"}
-            className="rounded-xl bg-gold px-4 py-2 text-[11px] font-bold uppercase text-black disabled:opacity-40"
+            className="text-[13px] text-white/80 hover:text-white disabled:opacity-40"
           >
             {busy === "risk" ? "Guardando..." : "Guardar límites"}
           </button>
@@ -409,7 +385,7 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
               type="button"
               disabled={busy === "risk"}
               onClick={() => void resumeWorker()}
-              className="rounded-xl border border-emerald-500/40 px-4 py-2 text-[11px] font-bold uppercase text-emerald-300 disabled:opacity-40"
+              className="text-[13px] text-white/45 hover:text-white disabled:opacity-40"
             >
               Reanudar worker
             </button>
@@ -418,7 +394,7 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
               type="button"
               disabled={busy === "risk"}
               onClick={() => void pauseWorker()}
-              className="rounded-xl border border-amber-500/40 px-4 py-2 text-[11px] font-bold uppercase text-amber-300 disabled:opacity-40"
+              className="text-[13px] text-white/45 hover:text-white disabled:opacity-40"
             >
               Pausar por riesgo
             </button>
@@ -426,37 +402,33 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
         </div>
       </form>
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
-          <h3 className="text-sm font-bold text-white">Brokers / merchants</h3>
+      <div className="grid gap-8 border-t border-white/[0.06] pt-6 lg:grid-cols-2">
+        <div>
+          <h3 className="text-sm font-medium text-white/80">Brokers</h3>
           <div className="mt-3 space-y-2">
             {(data?.brokers || []).map((b) => (
               <div key={b.id} className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-zinc-300">{b.label}</span>
-                <span
-                  className={
-                    b.connected ? "text-emerald-400" : b.error ? "text-red-300" : "text-amber-300"
-                  }
-                >
+                <span className="text-white/70">{b.label}</span>
+                <span className="text-white/35">
                   {b.connected ? "conectado" : b.error || b.message || "offline"}
                 </span>
               </div>
             ))}
             {!data?.brokers?.length && (
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-white/35">
                 {data ? "Sin datos de brokers." : "Cargando brokers..."}
               </p>
             )}
           </div>
         </div>
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
-          <h3 className="text-sm font-bold text-white">Errores recientes del worker</h3>
+        <div>
+          <h3 className="text-sm font-medium text-white/80">Errores recientes</h3>
           {workerErrors.length === 0 ? (
-            <p className="mt-3 text-xs text-zinc-500">
+            <p className="mt-3 text-xs text-white/35">
               {!data ? "Cargando worker..." : "Sin errores en el último ciclo."}
             </p>
           ) : (
-            <ul className="mt-3 space-y-1 font-mono text-[11px] text-red-300">
+            <ul className="mt-3 space-y-1 font-mono text-[11px] text-white/45">
               {workerErrors.map((err, i) => (
                 <li key={`${err}-${i}`} className="truncate" title={err}>
                   {err}
@@ -464,7 +436,7 @@ export default function SystemControlBoard({ compact = false }: { compact?: bool
               ))}
             </ul>
           )}
-          <p className="mt-3 text-[11px] text-zinc-600">
+          <p className="mt-3 text-[11px] text-white/30">
             Worker {!data ? "cargando" : data.worker?.running ? "en marcha" : "parado"}
             {data?.worker?.lastCycleAt
               ? ` · último ciclo ${new Date(data.worker.lastCycleAt).toLocaleTimeString("es")}`

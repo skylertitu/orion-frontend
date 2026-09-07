@@ -22,7 +22,7 @@ import { hydrateIndicatorScripts, persistIndicatorScripts } from "@/lib/indicato
 import type { IndicatorScript } from "@/lib/indicatorScript";
 
 const inputClass =
-  "w-full rounded-xl border border-zinc-800 bg-black px-3 py-2 text-sm text-white outline-none focus:border-gold";
+  "w-full appearance-none border-b border-white/15 bg-transparent py-2 text-sm text-white outline-none focus:border-gold [color-scheme:dark]";
 
 type EnginePosition = {
   broker: string;
@@ -97,7 +97,9 @@ export default function TradingPage() {
   const isAdmin = isStaff(user);
   const canJupiter = hasCapability(user, "jupiter_execute");
   const canSignals = hasCapability(user, "lucy_signals");
-  const [tab, setTab] = useState<MotorTab>(isAdmin ? "control" : "operar");
+  const [tab, setTab] = useState<MotorTab>(
+    isAdmin ? "control" : hasCapability(user, "manual_orders") ? "operar" : "jupiter"
+  );
   const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
   const [broker, setBroker] = useState("binance");
   const [accountId, setAccountId] = useState<number | "">("");
@@ -228,7 +230,17 @@ export default function TradingPage() {
       return;
     }
 
-    const mode = (selectedAccount?.executionMode || "demo") === "live" ? "LIVE" : "DEMO";
+    const accountMode = (selectedAccount?.executionMode || "demo") === "live" ? "LIVE" : "DEMO";
+    const deskMode = loadUiPrefs().deskMode;
+    if (deskMode === "demo" && accountMode === "LIVE") {
+      toast.error("El desk está en DEMO. Pasa a Real en la barra o usa una cuenta DEMO.");
+      return;
+    }
+    if (deskMode === "live" && accountMode === "DEMO") {
+      toast.info("Desk en Real, pero esta cuenta sigue en DEMO. La orden será simulada.");
+    }
+
+    const mode = accountMode;
     if (mode === "LIVE" || loadUiPrefs().confirmOrders) {
       const ok = window.confirm(
         `¿Enviar ${side === "buy" ? "COMPRA" : "VENTA"} ${mode} de ${qty} ${symbol} en ${brokerLabel}?`
@@ -291,21 +303,23 @@ export default function TradingPage() {
   }
 
   return (
-    <PlanGate capability="manual_orders">
-    <div className="flex w-full min-w-0 flex-col gap-5 p-4 sm:p-6">
+    <PlanGate anyOf={["manual_orders", "jupiter_execute", "lucy_control"]}>
+    <div className="flex w-full min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-black text-white">Motor Trading</h1>
-          <p className="mt-1 max-w-2xl text-sm text-zinc-400">
+          <h1 className="text-2xl font-semibold tracking-tight text-white">Motor</h1>
+          <p className="mt-1 max-w-lg text-sm text-white/45">
             {isAdmin
-              ? "Todo el control del motor vive aquí: estado, integraciones, órdenes y mercados Jupiter."
-              : "Elige cuenta, par y cantidad, envía la orden al broker y sigue el resultado en la gráfica."}
+              ? "Estado, integraciones y órdenes. CEX queda como extra; Jupiter es el rail on-chain."
+              : canJupiter
+                ? "Órdenes CEX y swaps Jupiter (Solana). Elige la pestaña que necesites."
+                : "Elige cuenta, par y cantidad. Envía la orden y síguela en la gráfica."}
           </p>
         </div>
         <WalletBadge />
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-zinc-800 pb-3">
+      <div className="flex flex-wrap gap-6 border-b border-white/10 pb-2">
         {(isAdmin
           ? [
               { id: "control" as const, label: "Control" },
@@ -313,14 +327,21 @@ export default function TradingPage() {
               { id: "operar" as const, label: "Operar" },
               ...(canJupiter ? [{ id: "jupiter" as const, label: "Jupiter" }] : []),
             ]
-          : [{ id: "operar" as const, label: "Operar" }]
+          : [
+              ...(hasCapability(user, "manual_orders")
+                ? [{ id: "operar" as const, label: "Operar" }]
+                : []),
+              ...(canJupiter ? [{ id: "jupiter" as const, label: "Jupiter" }] : []),
+            ]
         ).map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => goTab(item.id)}
-            className={`rounded-xl px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide ${
-              tab === item.id ? "bg-gold text-black" : "border border-zinc-800 text-zinc-400 hover:text-white"
+            className={`pb-2 text-[13px] transition ${
+              tab === item.id
+                ? "border-b border-gold text-white"
+                : "border-b border-transparent text-white/45 hover:text-white"
             }`}
           >
             {item.label}
@@ -335,7 +356,7 @@ export default function TradingPage() {
           <JupiterMarketsPanel />
         </ModuleGate>
       )}
-      {tab === "operar" && (
+      {tab === "operar" && hasCapability(user, "manual_orders") && (
       <ModuleGate moduleId="trading">
 
       <div className="grid gap-3 sm:grid-cols-3">

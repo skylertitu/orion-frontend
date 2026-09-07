@@ -3,20 +3,20 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-gold: #eab308;
-  --color-gold-light: #facc15;
-  --color-gold-dark: #ca8a04;
+  --color-gold: #d4af37;
+  --color-gold-light: #e4c45a;
+  --color-gold-dark: #b8962e;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 :root {
-  --background: #0a0a0a;
+  --background: #07070a;
   --foreground: #f4f4f5;
 }
 
 body {
-  background: #0a0a0a;
+  background: #07070a;
   color: #f4f4f5;
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   overflow-x: hidden;
@@ -31,4 +31,21 @@ select:-webkit-autofill {
   caret-color: #f4f4f5;
   box-shadow: 0 0 0 1000px #111726 inset;
   transition: background-color 99999s ease-out;
+}
+
+/* Native controls stay on the desk palette (no white OS menus). */
+select {
+  color-scheme: dark;
+  background-color: transparent;
+  color: #f4f4f5;
+}
+
+select option,
+select optgroup {
+  background-color: #0a0a0c;
+  color: #f4f4f5;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
 }

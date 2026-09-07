@@ -11,9 +11,9 @@ export default function AuthHero() {
 
       <div className="relative z-10 flex items-center gap-3">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gold text-black font-black text-sm shadow-lg shadow-gold/20">
-          AT
+          OR
         </div>
-        <span className="text-lg font-black tracking-[0.2em] text-gold">AUTOTRADE</span>
+        <span className="text-lg font-black tracking-[0.2em] text-gold">ORION</span>
       </div>
 
       <div className="relative z-10 max-w-lg space-y-4 my-auto">
@@ -23,14 +23,15 @@ export default function AuthHero() {
           multi-broker.
         </h1>
         <p className="text-sm text-zinc-400 leading-relaxed pt-2">
-          Conecta Binance, Bybit o MetaTrader, opera en DEMO o LIVE y deja que el
-          worker ejecute estrategias por indicadores. Lucy IA todavía no opera.
+          Conecta Binance, Bybit o MetaTrader, opera en DEMO o REAL y activa
+          estrategias del worker. Lucy te ayuda por chat; las señales automáticas
+          llegan con el plan Señales o Analista.
         </p>
       </div>
 
       <div className="relative z-10 grid grid-cols-3 gap-4 pt-8">
         <div className="rounded-2xl border border-zinc-800/80 bg-[#111726]/80 p-4 backdrop-blur-md">
-          <div className="text-xl font-black text-gold">DEMO / LIVE</div>
+          <div className="text-xl font-black text-gold">DEMO / REAL</div>
           <div className="text-xs text-zinc-500 font-medium mt-0.5">Modo por cuenta</div>
         </div>
         <div className="rounded-2xl border border-zinc-800/80 bg-[#111726]/80 p-4 backdrop-blur-md">
