@@ -7,6 +7,8 @@ const backendUrl = (
 ).replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
+  // Solo en build Docker (DOCKER=1). Local y Vercel no usan standalone.
+  ...(process.env.DOCKER === "1" ? { output: "standalone" as const } : {}),
   async headers() {
     return [
       {
