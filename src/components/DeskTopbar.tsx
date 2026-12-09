@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
@@ -10,15 +10,17 @@ import { isStaff, isSuperAdmin } from "@/lib/roles";
 import { getLocale, setLocale, subscribeLocale, t, type AppLocale, type LocaleKey } from "@/lib/locale";
 import { getDeskMode, setDeskMode, subscribeUiPrefs, type DeskMode } from "@/lib/uiPrefs";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
+import NetworkStatusBadge from "@/components/NetworkStatusBadge";
 import { toast } from "@/lib/toast";
 
-const NAV: Array<{ href: string; label: string; i18n?: LocaleKey }> = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/mercado", label: "Mercados", i18n: "navMercado" },
-  { href: "/lucy", label: "Lucy IA" },
-  { href: "/indicadores", label: "Indicadores", i18n: "navIndicadores" },
-  { href: "/senales", label: "Señales", i18n: "navSenales" },
-  { href: "/estrategias", label: "Estrategias" },
+const NAV: Array<{ href: string; label: string; icon: string; i18n?: LocaleKey }> = [
+  { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
+  { href: "/mercado", label: "Mercados", icon: "market", i18n: "navMercado" },
+  { href: "/cuentas", label: "Conexiones", icon: "plug" },
+  { href: "/lucy", label: "Lucy IA", icon: "lucy" },
+  { href: "/indicadores", label: "Indicadores", icon: "indicators", i18n: "navIndicadores" },
+  { href: "/senales", label: "Señales", icon: "signal", i18n: "navSenales" },
+  { href: "/estrategias", label: "Estrategias", icon: "worker" },
 ];
 
 export default function DeskTopbar() {
@@ -27,11 +29,12 @@ export default function DeskTopbar() {
   const user = getUser();
   const [locale, setLocaleState] = useState<AppLocale>("es");
   const [deskMode, setDeskModeState] = useState<DeskMode>("demo");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [userOpen, setUserOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const userRef = useRef<HTMLDivElement>(null);
+  const [dockOpen, setDockOpen] = useState(false);
+  const [rightOpen, setRightOpen] = useState(false);
+
+  const dockRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
+
   const isAdmin = isStaff(user);
   const isSuper = isSuperAdmin(user);
   const plan = userPlan(user);
@@ -51,19 +54,30 @@ export default function DeskTopbar() {
   }, []);
 
   useEffect(() => {
-    setMenuOpen(false);
-    setUserOpen(false);
-    setSearchOpen(false);
+    setDockOpen(false);
+    setRightOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!userOpen) return;
+    if (!dockOpen && !rightOpen) return;
     function onDoc(e: MouseEvent) {
-      if (!userRef.current?.contains(e.target as Node)) setUserOpen(false);
+      const target = e.target as Node;
+      if (dockOpen && !dockRef.current?.contains(target)) setDockOpen(false);
+      if (rightOpen && !rightRef.current?.contains(target)) setRightOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setDockOpen(false);
+        setRightOpen(false);
+      }
     }
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [userOpen]);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [dockOpen, rightOpen]);
 
   const links = NAV.filter((link) => deskNavHrefs(user).includes(link.href) && canAccessPath(user, link.href));
 
@@ -79,12 +93,6 @@ export default function DeskTopbar() {
     toast.info(next === "live" ? "Modo REAL activo" : "Modo DEMO activo");
   }
 
-  function onSearch(e: FormEvent) {
-    e.preventDefault();
-    const q = query.trim();
-    router.push(q ? `/mercado?q=${encodeURIComponent(q)}` : "/mercado");
-  }
-
   async function logout() {
     if (!window.confirm("¿Seguro que deseas salir de la sesión?")) return;
     await api.auth.logout();
@@ -93,176 +101,255 @@ export default function DeskTopbar() {
   }
 
   return (
-    <header className="relative z-50 shrink-0 border-b border-white/10 bg-black/15 px-4 backdrop-blur-xl sm:px-6">
-      <div className="flex h-14 items-center gap-6">
-        <Link href="/mercado" className="flex shrink-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gold text-[11px] font-black text-black">
-            OR
-          </span>
-          <span className="hidden text-[15px] font-semibold tracking-tight text-white sm:block">Orion</span>
-        </Link>
-
-        <nav className="hidden min-w-0 flex-1 items-center gap-1 lg:flex">
-          {links.map((link) => {
-            const active = pathname === link.href || (link.href === "/mercado" && pathname.startsWith("/mercado"));
+    <>
+      {/* 1. Menú inferior desplegable en forma de burbujas con solo íconos */}
+      <div
+        ref={dockRef}
+        className="pointer-events-none fixed bottom-3 left-1/2 z-[90] flex -translate-x-1/2 flex-col items-center gap-2.5"
+      >
+        <nav
+          aria-label="Navegación principal"
+          aria-hidden={!dockOpen}
+          className={`flex items-center gap-2.5 px-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            dockOpen
+              ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
+              : "pointer-events-none translate-y-4 scale-90 opacity-0"
+          }`}
+        >
+          {links.map((link, idx) => {
+            const active =
+              pathname === link.href || (link.href === "/mercado" && pathname.startsWith("/mercado"));
+            const label = link.i18n ? t(link.i18n, locale) : link.label;
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`px-3 py-1 text-[13px] transition ${
-                  active ? "text-white" : "text-white/55 hover:text-white"
+                aria-label={label}
+                title={label}
+                style={{
+                  transitionDelay: dockOpen ? `${idx * 28}ms` : "0ms",
+                }}
+                className={`group relative flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-xl transition-all duration-250 hover:-translate-y-1 hover:scale-110 ${
+                  active
+                    ? "border-gold/70 bg-gold/18 text-gold shadow-[0_0_24px_rgba(212,175,55,0.3)]"
+                    : "border-white/12 bg-[#0a0d14]/88 text-white/75 shadow-[0_10px_28px_rgba(0,0,0,0.75)] hover:border-gold/45 hover:bg-[#121622]/95 hover:text-gold"
                 }`}
               >
-                {link.i18n ? t(link.i18n, locale) : link.label}
+                <ModuleGlyph id={link.icon} className="h-[19px] w-[19px]" />
+                <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-[#0a0d14]/95 px-2.5 py-1 text-[10px] font-medium tracking-wide text-white opacity-0 shadow-lg backdrop-blur-md transition-all duration-150 group-hover:-translate-y-0.5 group-hover:opacity-100">
+                  {label}
+                </span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2">
-          {searchOpen ? (
-            <form onSubmit={onSearch} className="hidden md:block">
-              <input
-                autoFocus
-                type="search"
-                name="orion-symbol-search"
-                autoComplete="off"
-                placeholder="Buscar símbolo"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onBlur={() => {
-                  if (!query) setSearchOpen(false);
-                }}
-                className="h-9 w-48 rounded-full border border-white/15 bg-white/5 px-3 text-xs text-white outline-none placeholder:text-white/35 focus:border-gold/40"
-              />
-            </form>
-          ) : (
-            <button
-              type="button"
-              aria-label="Buscar"
-              onClick={() => setSearchOpen(true)}
-              className="hidden h-9 w-9 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white md:flex"
-            >
-              <ModuleGlyph id="search" className="h-4 w-4" />
-            </button>
-          )}
+        <button
+          type="button"
+          onClick={() => setDockOpen((v) => !v)}
+          aria-expanded={dockOpen}
+          aria-label={dockOpen ? "Ocultar menú" : "Desplegar menú"}
+          className={`pointer-events-auto flex h-8 w-14 items-center justify-center rounded-full border backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.7)] transition-all duration-200 hover:scale-105 ${
+            dockOpen
+              ? "border-gold/50 bg-gold/15 text-gold"
+              : "border-white/12 bg-[#0a0d14]/88 text-white/70 hover:border-white/25 hover:text-white"
+          }`}
+        >
+          <svg
+            className={`h-4 w-4 transition-transform duration-300 ${dockOpen ? "rotate-180" : ""}`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M18 15l-6-6-6 6" />
+          </svg>
+        </button>
+      </div>
 
-          <div className="hidden items-center gap-2 sm:flex" title="Modo del desk">
-            <button
-              type="button"
-              onClick={() => switchDeskMode("demo")}
-              className={`text-[11px] uppercase tracking-wide ${
-                deskMode === "demo" ? "text-gold" : "text-white/35 hover:text-white"
-              }`}
-            >
-              Demo
-            </button>
-            <span className="text-white/20">/</span>
-            <button
-              type="button"
-              onClick={() => switchDeskMode("live")}
-              className={`text-[11px] uppercase tracking-wide ${
-                deskMode === "live" ? "text-red-300" : "text-white/35 hover:text-white"
-              }`}
-            >
-              Real
-            </button>
+      {/* 2. Panel desplegable desde la derecha con flecha (Perfil, Configuración y controles rápidos) */}
+      <div
+        ref={rightRef}
+        className={`fixed right-0 top-1/2 z-[95] flex -translate-y-1/2 items-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          rightOpen ? "translate-x-0" : "translate-x-[272px]"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setRightOpen((v) => !v)}
+          aria-expanded={rightOpen}
+          aria-label={rightOpen ? "Ocultar perfil y configuración" : "Desplegar perfil y configuración"}
+          className={`flex h-14 w-8 shrink-0 items-center justify-center rounded-l-2xl border border-r-0 backdrop-blur-xl shadow-[-8px_0_28px_rgba(0,0,0,0.7)] transition-colors ${
+            rightOpen
+              ? "border-gold/45 bg-[#0a0d14]/95 text-gold"
+              : "border-white/12 bg-[#0a0d14]/88 text-white/70 hover:border-gold/40 hover:text-gold"
+          }`}
+        >
+          <svg
+            className={`h-4 w-4 transition-transform duration-300 ${rightOpen ? "rotate-180" : ""}`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+
+        <aside
+          aria-label="Perfil y configuración"
+          aria-hidden={!rightOpen}
+          className="w-[272px] max-h-[88dvh] overflow-y-auto scrollbar-none rounded-l-3xl border border-r-0 border-white/12 bg-[#080a10]/94 p-4 shadow-[-20px_0_60px_rgba(0,0,0,0.85)] backdrop-blur-2xl"
+        >
+          {/* Identidad de usuario */}
+          <div className="flex items-center gap-3 pb-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.05] text-gold">
+              <ModuleGlyph id="user" className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-white">{name}</p>
+              <p className="mt-0.5 text-[11px] font-medium tracking-wide text-gold">{roleLabel}</p>
+            </div>
           </div>
 
-          <Link
-            href={operateHref}
-            className="hidden h-9 items-center rounded-full bg-gold px-4 text-[12px] font-semibold text-black hover:bg-gold-light sm:inline-flex"
-          >
-            Operar
-          </Link>
+          <div className="h-px bg-white/10" />
 
-          <div ref={userRef} className="relative">
-            <button
-              type="button"
-              aria-label="Cuenta"
-              onClick={() => setUserOpen((v) => !v)}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                userOpen
-                  ? "border-gold/50 bg-gold/15 text-gold"
-                  : "border-white/15 bg-white/5 text-white/80 hover:border-white/30 hover:text-white"
-              }`}
-            >
-              <ModuleGlyph id="user" className="h-4 w-4" />
-            </button>
-            {userOpen && (
-              <div className="absolute right-0 top-[calc(100%+10px)] z-50 w-60 overflow-hidden rounded-2xl border border-white/10 bg-black/70 py-2 shadow-none backdrop-blur-xl">
-                <div className="px-4 pb-3 pt-1">
-                  <p className="truncate text-sm font-semibold text-white">{name}</p>
-                  <p className="mt-0.5 text-[11px] tracking-wide text-gold">{roleLabel}</p>
-                </div>
-                <div className="mx-3 h-px bg-white/10" />
-                {canAccessPath(user, "/cuentas") && (
-                  <DropdownLink href="/cuentas" icon="accounts" label={t("navCuentas", locale)} />
-                )}
-                {isAdmin && <DropdownLink href="/admin" icon="admin" label="Página de admin" />}
-                {isSuper && <DropdownLink href="/superadmin" icon="admin" label="Superadmin" />}
-                <DropdownLink href="/perfil" icon="user" label={t("navPerfil", locale)} />
-                <DropdownLink href="/planes" icon="admin" label="Planes" />
-                <DropdownLink href="/ajustes" icon="settings" label={t("navPreferencias", locale)} />
+          {/* Controles rápidos (Latencia, DEMO/REAL, Operar) */}
+          <div className="space-y-2.5 py-3.5">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-2.5 py-2">
+              <NetworkStatusBadge />
+
+              <div className="flex items-center gap-1.5" title="Modo del desk">
                 <button
                   type="button"
-                  onClick={() => void logout()}
-                  className="mt-1 flex w-full items-center gap-2.5 px-4 py-2 text-left text-[13px] text-red-400 hover:bg-white/5"
+                  onClick={() => switchDeskMode("demo")}
+                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide transition ${
+                    deskMode === "demo" ? "bg-gold/15 text-gold" : "text-white/40 hover:text-white"
+                  }`}
                 >
-                  <ModuleGlyph id="logout" className="h-3.5 w-3.5" />
-                  {t("navSalida", locale)}
+                  Demo
+                </button>
+                <span className="text-white/20">/</span>
+                <button
+                  type="button"
+                  onClick={() => switchDeskMode("live")}
+                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide transition ${
+                    deskMode === "live" ? "bg-red-500/20 text-red-300" : "text-white/40 hover:text-white"
+                  }`}
+                >
+                  Real
                 </button>
               </div>
-            )}
+            </div>
+
+            <Link
+              href={operateHref}
+              onClick={() => setRightOpen(false)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gold py-2.5 text-xs font-bold text-black shadow-lg shadow-gold/20 transition hover:bg-gold-light"
+            >
+              <ModuleGlyph id="trading" className="h-3.5 w-3.5" />
+              Operar
+            </Link>
           </div>
+
+          <div className="h-px bg-white/10" />
+
+          {/* Enlaces de perfil y configuración */}
+          <div className="space-y-0.5 py-2.5">
+            {canAccessPath(user, "/cuentas") && (
+              <DrawerLink
+                href="/cuentas"
+                icon="accounts"
+                label={t("navCuentas", locale)}
+                active={pathname === "/cuentas"}
+                onClick={() => setRightOpen(false)}
+              />
+            )}
+            {isAdmin && (
+              <DrawerLink
+                href="/admin"
+                icon="admin"
+                label="Página de admin"
+                active={pathname === "/admin"}
+                onClick={() => setRightOpen(false)}
+              />
+            )}
+            {isSuper && (
+              <DrawerLink
+                href="/superadmin"
+                icon="admin"
+                label="Superadmin"
+                active={pathname === "/superadmin"}
+                onClick={() => setRightOpen(false)}
+              />
+            )}
+            <DrawerLink
+              href="/perfil"
+              icon="user"
+              label={t("navPerfil", locale)}
+              active={pathname === "/perfil"}
+              onClick={() => setRightOpen(false)}
+            />
+            <DrawerLink
+              href="/planes"
+              icon="diamond"
+              label="Planes"
+              active={pathname === "/planes"}
+              onClick={() => setRightOpen(false)}
+            />
+            <DrawerLink
+              href="/ajustes"
+              icon="settings"
+              label={t("navPreferencias", locale)}
+              active={pathname === "/ajustes"}
+              onClick={() => setRightOpen(false)}
+            />
+          </div>
+
+          <div className="h-px bg-white/10" />
 
           <button
             type="button"
-            aria-label="Menú"
-            onClick={() => setMenuOpen((v) => !v)}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-white lg:hidden"
+            onClick={() => void logout()}
+            className="mt-2.5 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-red-400 transition hover:bg-red-500/10"
           >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
+            <ModuleGlyph id="logout" className="h-4 w-4" />
+            {t("navSalida", locale)}
           </button>
-        </div>
+        </aside>
       </div>
-
-      {menuOpen && (
-        <div className="border-t border-white/10 py-2 lg:hidden">
-          {links.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={`block px-2 py-2.5 text-sm ${pathname === link.href ? "text-gold" : "text-white/80"}`}
-            >
-              {link.i18n ? t(link.i18n, locale) : link.label}
-            </Link>
-          ))}
-          {canAccessPath(user, "/cuentas") && (
-            <Link href="/cuentas" className="block px-2 py-2.5 text-sm text-white/80">
-              {t("navCuentas", locale)}
-            </Link>
-          )}
-          {isAdmin && (
-            <Link href="/admin" className="block px-2 py-2.5 text-sm text-white/80">
-              Página de admin
-            </Link>
-          )}
-        </div>
-      )}
-    </header>
+    </>
   );
 }
 
-function DropdownLink({ href, icon, label }: { href: string; icon: string; label: string }) {
+function DrawerLink({
+  href,
+  icon,
+  label,
+  active,
+  onClick,
+}: {
+  href: string;
+  icon: string;
+  label: string;
+  active?: boolean;
+  onClick?: () => void;
+}) {
   return (
     <Link
       href={href}
-      className="flex items-center gap-2.5 px-4 py-2 text-[13px] text-white/80 hover:bg-white/5 hover:text-white"
+      onClick={onClick}
+      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition ${
+        active
+          ? "bg-gold/12 font-semibold text-gold"
+          : "text-white/75 hover:bg-white/[0.05] hover:text-white"
+      }`}
     >
-      <ModuleGlyph id={icon} className="h-3.5 w-3.5 text-white/50" />
+      <ModuleGlyph id={icon} className={`h-4 w-4 ${active ? "text-gold" : "text-white/45"}`} />
       {label}
     </Link>
   );

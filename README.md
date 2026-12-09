@@ -6,13 +6,13 @@ Next.js 16 (App Router) en el puerto **3000**. El proxy `/api/*` apunta al backe
 
 ```bat
 cd C:\PROYECTOS\orion\frontend
-pnpm install
-pnpm run dev
+npm install
+npm run dev
 ```
 
 Abre http://localhost:3000
 
-Copia `.env.example` a `.env.local`. Si `pnpm install` falla con `ERR_PNPM_IGNORED_BUILDS`, pon `true` o `false` (no el texto placeholder) en `pnpm-workspace.yaml` → `allowBuilds`.
+Copia `.env.example` a `.env.local`.
 
 ## Variables
 
@@ -45,7 +45,7 @@ Errores típicos en el navegador (no llegan al backend):
 
 - `auth/unauthorized-domain` → agrega `localhost` en Firebase → Authentication → Settings.
 - Popup cerrado por el usuario → se ignora.
-- Faltan `NEXT_PUBLIC_FIREBASE_*` → configura `.env.local` y reinicia `pnpm run dev`.
+- Faltan `NEXT_PUBLIC_FIREBASE_*` → configura `.env.local` y reinicia `npm run dev`.
 
 ## Rutas
 

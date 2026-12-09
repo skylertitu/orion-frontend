@@ -8,22 +8,24 @@ import PlanGate from "@/components/PlanGate";
 export default function CuentasPage() {
   return (
     <ModuleGate moduleId="accounts">
-      <div className="flex w-full min-w-0 flex-col text-white">
-        <div className="mb-6 border-b border-white/10 pb-4">
-          <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-gold/80">Private desk</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">Cuentas</h1>
-          <p className="mt-1 max-w-xl text-sm text-white/40">
-            Brokers para órdenes manuales y tesorería on-chain en Devnet (Phantom o Solflare).
+      <div className="flex w-full min-w-0 flex-col text-white max-w-7xl mx-auto space-y-8">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gold">Hub de Integraciones</span>
+          </div>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">Conexiones</h1>
+          <p className="mt-1 max-w-2xl text-xs sm:text-sm text-zinc-400">
+            Vincula tus cuentas de MetaTrader 5, exchanges de criptomonedas y alertas automatizadas de TradingView desde un único panel centralizado.
           </p>
         </div>
-        <div className="space-y-10">
-          <PlanGate capability="broker_accounts">
-            <BrokerAccountsPanel />
-          </PlanGate>
-          <PlanGate capability="wallets">
+
+        <BrokerAccountsPanel />
+
+        <PlanGate capability="wallets">
+          <div className="pt-4 border-t border-zinc-800/80">
             <WalletConnectPanel />
-          </PlanGate>
-        </div>
+          </div>
+        </PlanGate>
       </div>
     </ModuleGate>
   );

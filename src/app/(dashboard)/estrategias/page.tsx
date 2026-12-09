@@ -6,6 +6,7 @@ import PlanGate from "@/components/PlanGate";
 import { api, type BacktestResult, type BrokerAccountPublic, type StrategyRecord, type StrategyType } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { BINANCE_PAIRS } from "@/lib/binance";
+import { getMarketsForBroker, defaultSymbolForBroker, formatMarketPair } from "@/lib/markets";
 
 const inputClass =
   "mt-1 w-full appearance-none border-b border-white/15 bg-transparent py-2 pr-6 text-sm text-white outline-none focus:border-gold [color-scheme:dark]";
@@ -107,6 +108,7 @@ export default function EstrategiasPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY);
+  const strategyMarkets = useMemo(() => getMarketsForBroker(form.broker), [form.broker]);
   const [backtesting, setBacktesting] = useState(false);
   const [backtest, setBacktest] = useState<BacktestResult | null>(null);
 
@@ -396,7 +398,7 @@ export default function EstrategiasPage() {
                                 symbol: String(cfg.symbol || "BTCUSDT"),
                                 interval: String(cfg.interval || "15m"),
                                 limit: 300,
-                                config: cfg as Record<string, unknown>,
+                                config: cfg as unknown as Record<string, unknown>,
                               });
                               if (res.success && res.data) {
                                 setBacktest(res.data);

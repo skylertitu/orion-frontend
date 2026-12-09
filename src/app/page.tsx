@@ -6,7 +6,7 @@ import { FormEvent, useState } from "react";
 import { api } from "@/lib/api";
 import { getUser, setSession } from "@/lib/auth";
 import { homePath } from "@/lib/plans";
-import AuthHero from "@/components/AuthHero";
+import StarfieldBackground from "@/components/StarfieldBackground";
 import GoogleAuthButton from "@/components/GoogleAuthButton";
 import { toast } from "@/lib/toast";
 
@@ -37,44 +37,39 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 min-h-screen bg-[#07090e] text-white">
-      <AuthHero />
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-black px-5 py-10 text-white">
+      <StarfieldBackground />
 
-      {/* Right Column: Form Container (5 Cols) */}
-      <div className="lg:col-span-5 flex flex-col justify-between p-8 sm:p-12 bg-[#07090e] min-h-screen">
-        {/* Mobile Logo View */}
-        <div className="lg:hidden flex items-center gap-3 mb-8">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gold text-black font-black text-sm">
-            OR
+      <div className="relative z-10 flex w-full max-w-[360px] flex-col items-center gap-7">
+        {/* Espacio circular vacío para la imagen del logo */}
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div
+            aria-label="Espacio para logo de Orion"
+            className="h-20 w-20 rounded-full border border-white/15 bg-white/[0.03] backdrop-blur-sm shadow-[0_0_40px_rgba(240,196,60,0.12)] overflow-hidden"
+          >
+            {/* Coloca aquí la imagen circular del logo: <img src="/logo.png" alt="Orion" className="h-full w-full object-cover" /> */}
           </div>
-          <span className="text-lg font-black tracking-[0.18em] text-gold">ORION</span>
+          <span className="text-xl font-black tracking-[0.28em] text-gold">ORION</span>
         </div>
 
-        {/* Form Main Area */}
-        <div className="w-full max-w-md mx-auto my-auto space-y-6">
-          {/* Top Tab Switcher */}
-          <div className="flex rounded-xl border border-zinc-800 bg-[#111726] p-1">
+        {/* Formulario flotante sin contenedores extra */}
+        <div className="w-full space-y-6">
+          {/* Selector minimalista sin caja */}
+          <div className="flex border-b border-white/10">
             <button
               type="button"
-              className="flex-1 rounded-lg bg-[#1a2336] py-2 text-xs font-bold text-white shadow-sm transition-all"
+              className="flex-1 border-b-2 border-gold pb-2.5 text-xs font-bold text-white transition-all"
             >
               Iniciar sesión
             </button>
             <Link
               href="/register"
-              className="flex-1 text-center rounded-lg py-2 text-xs font-semibold text-zinc-400 hover:text-white transition-all"
+              className="flex-1 text-center pb-2.5 text-xs font-medium text-zinc-400 hover:text-white transition-all"
             >
               Registrarse
             </Link>
           </div>
 
-          {/* Titles */}
-          <div>
-            <h2 className="text-2xl font-bold tracking-tight text-white">Bienvenido de vuelta</h2>
-            <p className="text-xs text-zinc-400 mt-1">Ingresa tus credenciales para continuar</p>
-          </div>
-
-          {/* Form Fields */}
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div>
               <label className="mb-1.5 block text-xs text-zinc-400 font-medium">Correo electrónico</label>
@@ -84,7 +79,7 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="tu@email.com"
                 required
-                className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-3 text-xs text-white placeholder-zinc-500 outline-none focus:border-gold transition-all"
+                className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 text-xs text-white placeholder-zinc-500 backdrop-blur-md outline-none focus:border-gold focus:bg-white/[0.07] transition-all"
               />
             </div>
 
@@ -105,7 +100,7 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-3 pr-10 text-xs text-white placeholder-zinc-500 outline-none focus:border-gold transition-all"
+                  className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 pr-10 text-xs text-white placeholder-zinc-500 backdrop-blur-md outline-none focus:border-gold focus:bg-white/[0.07] transition-all"
                 />
                 <button
                   type="button"
@@ -127,34 +122,32 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {/* Remember Me Checkbox */}
             <div className="flex items-center gap-2 pt-1">
               <input
                 type="checkbox"
                 id="rememberMe"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 rounded border-zinc-800 bg-[#111726] text-gold focus:ring-gold"
+                className="h-4 w-4 rounded border-white/20 bg-white/[0.04] text-gold focus:ring-gold"
               />
               <label htmlFor="rememberMe" className="text-xs text-zinc-400 cursor-pointer">
                 Recordarme en este dispositivo
               </label>
             </div>
 
-            {/* Bright Orion Gold Button */}
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-gold hover:bg-gold-light py-3 text-xs font-bold text-black transition-all shadow-lg shadow-gold/20 disabled:opacity-50 mt-2"
+              className="w-full rounded-xl bg-gold hover:bg-gold-light py-3 text-xs font-bold text-black transition-all shadow-lg shadow-gold/25 disabled:opacity-50 mt-2"
             >
               {loading ? "Entrando..." : "Entrar"}
             </button>
           </form>
 
           <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-zinc-800" />
+            <div className="h-px flex-1 bg-white/10" />
             <span className="text-[10px] uppercase tracking-wider text-zinc-500">o</span>
-            <div className="h-px flex-1 bg-zinc-800" />
+            <div className="h-px flex-1 bg-white/10" />
           </div>
 
           <GoogleAuthButton
@@ -163,8 +156,7 @@ export default function LoginPage() {
           />
         </div>
 
-        {/* Footer */}
-        <div className="text-center text-[10px] text-zinc-600">
+        <div className="text-center text-[10px] text-zinc-500">
           &copy; {new Date().getFullYear()} Orion. Todos los derechos reservados.
         </div>
       </div>

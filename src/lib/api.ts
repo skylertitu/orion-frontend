@@ -1,4 +1,4 @@
-import { getToken, User } from "./auth";
+import { clearSession, getToken, User } from "./auth";
 
 function apiBase(): string {
   const origin = process.env.NEXT_PUBLIC_BACKEND_URL?.replace(/\/$/, "").trim();
@@ -40,10 +40,31 @@ async function request<T>(
       headers,
       signal: controller.signal,
     });
-    const data = await res.json();
+
+    let data: any;
+    try {
+      data = await res.json();
+    } catch {
+      data = {
+        success: false,
+        error: res.status >= 500 ? "Error interno del servidor" : `Error HTTP ${res.status}`,
+      };
+    }
+
+    // Manejo centralizado de sesi�n expirada o revocada (401)
+    if (res.status === 401 && token && !endpoint.startsWith("/auth/login") && !endpoint.startsWith("/auth/register")) {
+      const errMsg = String(data?.error || "").toLowerCase();
+      if (errMsg.includes("sesi") || errMsg.includes("expirad") || errMsg.includes("revocad") || errMsg.includes("token")) {
+        clearSession();
+        if (typeof window !== "undefined" && window.location.pathname !== "/" && !window.location.pathname.startsWith("/login")) {
+          window.location.href = "/?expired=1";
+        }
+      }
+    }
+
     if (!res.ok && !data.error) {
       data.success = false;
-      data.error = "Error de conexión con el servidor";
+      data.error = "Error de conexi�n con el servidor";
     }
     return data;
   } catch {
@@ -159,6 +180,32 @@ export const api = {
       request<any>(`/engine/positions/${broker}/${ticket}`, {
         method: "DELETE",
       }),
+    closeAllPositions: (broker?: string, brokerAccountId?: number) =>
+      request<{ total: number; closed: number; failed: number; results: any[] }>(
+        "/engine/positions/close-all",
+        {
+          method: "POST",
+          body: JSON.stringify({ broker, brokerAccountId }),
+        }
+      ),
+    modifyPosition: (
+      broker: string,
+      ticket: string | number,
+      data: { sl?: number | null; tp?: number | null; brokerAccountId?: number }
+    ) =>
+      request<any>(`/engine/positions/${broker}/${ticket}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    mt5Status: () =>
+      request<{
+        enabled: boolean;
+        connected: boolean;
+        pushPort: number;
+        pullPort: number;
+        host: string;
+        message: string;
+      }>("/engine/mt5/status"),
   },
   strategies: {
     list: () => request<StrategyRecord[]>("/strategies"),
@@ -242,6 +289,22 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ mode }),
       }),
+  },
+  tradingview: {
+    getConfig: () =>
+      request<{
+        token: string;
+        webhookUrl: string;
+        examples: {
+          binance: Record<string, unknown>;
+          mt5: Record<string, unknown>;
+        };
+      }>("/webhook/tradingview/config"),
+    regenerate: () =>
+      request<{
+        token: string;
+        webhookUrl: string;
+      }>("/webhook/tradingview/regenerate", { method: "POST" }),
   },
   wallets: {
     list: () => request<WalletPublic[]>("/wallets"),

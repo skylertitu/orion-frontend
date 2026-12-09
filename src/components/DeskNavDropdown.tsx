@@ -10,12 +10,12 @@ import { canAccessPath, deskMenuHrefs } from "@/lib/plans";
 const LINKS: Array<{ href: string; label: string }> = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/mercado", label: "Mercado" },
+  { href: "/cuentas", label: "Conexiones" },
   { href: "/lucy", label: "Lucy IA" },
   { href: "/indicadores", label: "Indicadores" },
   { href: "/senales", label: "Señales" },
   { href: "/estrategias", label: "Estrategias" },
   { href: "/trading", label: "Motor Trading" },
-  { href: "/cuentas", label: "Cuentas" },
   { href: "/admin", label: "Administración" },
   { href: "/superadmin", label: "Superadmin" },
   { href: "/ajustes", label: "Ajustes" },

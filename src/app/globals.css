@@ -13,6 +13,7 @@
 :root {
   --background: #07070a;
   --foreground: #f4f4f5;
+  color-scheme: dark;
 }
 
 body {
@@ -48,4 +49,72 @@ select optgroup {
 
 button:not(:disabled) {
   cursor: pointer;
+}
+
+@keyframes orion-toast-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes orion-toast-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.97);
+  }
+}
+
+.animate-orion-toast-in {
+  animation: orion-toast-in 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-orion-toast-out {
+  animation: orion-toast-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+/* Scrollbars oscuros y transparentes en toda la app (sin barras blancas de Windows) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Ocultar visualmente la barra de desplazamiento manteniendo el scroll activo */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }

@@ -1,0 +1,103 @@
+// ============================================================
+// Orion Frontend — Multi-Market Directory & Formatter
+// ============================================================
+
+export type MarketCategory = "crypto" | "forex" | "commodities" | "indices";
+
+export interface OrionMarket {
+  symbol: string;
+  name: string;
+  category: MarketCategory;
+  base: string;
+  quote: string;
+  brokers: Array<"binance" | "bybit" | "mt5">;
+}
+
+export const FOREX_MARKETS: OrionMarket[] = [
+  { symbol: "EURUSD", name: "Euro / Dólar USD", category: "forex", base: "EUR", quote: "USD", brokers: ["mt5"] },
+  { symbol: "GBPUSD", name: "Libra / Dólar USD", category: "forex", base: "GBP", quote: "USD", brokers: ["mt5"] },
+  { symbol: "USDJPY", name: "Dólar USD / Yen Japonés", category: "forex", base: "USD", quote: "JPY", brokers: ["mt5"] },
+  { symbol: "AUDUSD", name: "Dólar Australiano / USD", category: "forex", base: "AUD", quote: "USD", brokers: ["mt5"] },
+  { symbol: "USDCAD", name: "Dólar USD / Dólar Canadiense", category: "forex", base: "USD", quote: "CAD", brokers: ["mt5"] },
+  { symbol: "USDCHF", name: "Dólar USD / Franco Suizo", category: "forex", base: "USD", quote: "CHF", brokers: ["mt5"] },
+  { symbol: "NZDUSD", name: "Dólar Neozelandés / USD", category: "forex", base: "NZD", quote: "USD", brokers: ["mt5"] },
+  { symbol: "EURGBP", name: "Euro / Libra", category: "forex", base: "EUR", quote: "GBP", brokers: ["mt5"] },
+  { symbol: "EURJPY", name: "Euro / Yen Japonés", category: "forex", base: "EUR", quote: "JPY", brokers: ["mt5"] },
+  { symbol: "GBPJPY", name: "Libra / Yen Japonés", category: "forex", base: "GBP", quote: "JPY", brokers: ["mt5"] },
+];
+
+export const COMMODITY_MARKETS: OrionMarket[] = [
+  { symbol: "XAUUSD", name: "Oro / Dólar USD (Gold)", category: "commodities", base: "XAU", quote: "USD", brokers: ["mt5"] },
+  { symbol: "XAGUSD", name: "Plata / Dólar USD (Silver)", category: "commodities", base: "XAG", quote: "USD", brokers: ["mt5"] },
+  { symbol: "WTIUSD", name: "Petróleo WTI Crudo", category: "commodities", base: "WTI", quote: "USD", brokers: ["mt5"] },
+];
+
+export const INDEX_MARKETS: OrionMarket[] = [
+  { symbol: "US30", name: "Dow Jones Industrial 30", category: "indices", base: "US30", quote: "USD", brokers: ["mt5"] },
+  { symbol: "NAS100", name: "Nasdaq 100", category: "indices", base: "NAS100", quote: "USD", brokers: ["mt5"] },
+  { symbol: "SPX500", name: "S&P 500", category: "indices", base: "SPX500", quote: "USD", brokers: ["mt5"] },
+  { symbol: "GER40", name: "DAX 40 Alemania", category: "indices", base: "GER40", quote: "EUR", brokers: ["mt5"] },
+];
+
+export const CRYPTO_MARKETS: OrionMarket[] = [
+  { symbol: "BTCUSDT", name: "Bitcoin", category: "crypto", base: "BTC", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "ETHUSDT", name: "Ethereum", category: "crypto", base: "ETH", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "SOLUSDT", name: "Solana", category: "crypto", base: "SOL", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "BNBUSDT", name: "BNB", category: "crypto", base: "BNB", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "XRPUSDT", name: "XRP", category: "crypto", base: "XRP", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "DOGEUSDT", name: "Dogecoin", category: "crypto", base: "DOGE", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "ADAUSDT", name: "Cardano", category: "crypto", base: "ADA", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "LINKUSDT", name: "Chainlink", category: "crypto", base: "LINK", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "LTCUSDT", name: "Litecoin", category: "crypto", base: "LTC", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "DOTUSDT", name: "Polkadot", category: "crypto", base: "DOT", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "TRXUSDT", name: "TRON", category: "crypto", base: "TRX", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "PEPEUSDT", name: "Pepe", category: "crypto", base: "PEPE", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "SUIUSDT", name: "Sui", category: "crypto", base: "SUI", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "TONUSDT", name: "Toncoin", category: "crypto", base: "TON", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "JUPUSDT", name: "Jupiter", category: "crypto", base: "JUP", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "RAYUSDT", name: "Raydium", category: "crypto", base: "RAY", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "WIFUSDT", name: "dogwifhat", category: "crypto", base: "WIF", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "BONKUSDT", name: "Bonk", category: "crypto", base: "BONK", quote: "USDT", brokers: ["binance", "bybit"] },
+];
+
+export const ALL_ORION_MARKETS: OrionMarket[] = [
+  ...CRYPTO_MARKETS,
+  ...FOREX_MARKETS,
+  ...COMMODITY_MARKETS,
+  ...INDEX_MARKETS,
+];
+
+export function getMarketsForBroker(broker: string): OrionMarket[] {
+  if (broker === "mt5") {
+    return [...FOREX_MARKETS, ...COMMODITY_MARKETS, ...INDEX_MARKETS];
+  }
+  return CRYPTO_MARKETS;
+}
+
+export function defaultSymbolForBroker(broker: string): string {
+  if (broker === "mt5") return "EURUSD";
+  return "BTCUSDT";
+}
+
+export function formatMarketPair(symbol: string): string {
+  if (!symbol) return "";
+  const s = symbol.trim().toUpperCase();
+  if (s.includes("/")) return s;
+
+  const found = ALL_ORION_MARKETS.find((m) => m.symbol === s);
+  if (found) return `${found.base}/${found.quote}`;
+
+  for (const q of ["USDT", "USDC", "BUSD", "FDUSD"]) {
+    if (s.endsWith(q) && s.length > q.length) {
+      return `${s.slice(0, -q.length)}/${q}`;
+    }
+  }
+
+  // Forex 6 chars fallback
+  if (s.length === 6 && /^[A-Z]{6}$/.test(s)) {
+    return `${s.slice(0, 3)}/${s.slice(3)}`;
+  }
+
+  return s;
+}
+

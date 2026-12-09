@@ -57,7 +57,7 @@ export default function GoogleAuthButton({
       type="button"
       onClick={handleGoogle}
       disabled={loading}
-      className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-[#111726] py-3 text-xs font-semibold text-white transition-colors hover:border-zinc-600 hover:bg-[#161d2e] disabled:opacity-50"
+      className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] py-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:border-white/25 hover:bg-white/[0.08] disabled:opacity-50"
     >
       <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />

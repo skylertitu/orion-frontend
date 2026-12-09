@@ -125,7 +125,7 @@ export function deskNavHrefs(user: PlanBearer): string[] {
   }
   if (hasCapability(user, "lucy_signals")) links.push("/senales");
   if (hasCapability(user, "strategies_auto")) links.push("/estrategias");
-  if (hasCapability(user, "broker_accounts") || hasCapability(user, "wallets")) links.push("/cuentas");
+  links.push("/cuentas");
   return links;
 }
 
@@ -162,8 +162,8 @@ export function canAccessPath(user: PlanBearer, href: string): boolean {
       hasCapability(user, "lucy_control")
     );
   }
-  if (href === "/cuentas") {
-    return hasCapability(user, "broker_accounts") || hasCapability(user, "wallets");
+  if (href === "/cuentas" || href === "/conexiones") {
+    return true;
   }
   return true;
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import StarfieldBackground from "@/components/StarfieldBackground";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -35,20 +36,22 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#07090e] p-6 text-white font-sans">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex justify-center">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gold text-black font-black text-lg shadow-xl shadow-gold/20">
-              AT
-            </div>
-            <span className="text-xl font-bold tracking-wide text-white">Orion</span>
-          </Link>
-        </div>
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-black px-5 py-10 text-white font-sans">
+      <StarfieldBackground />
+      <div className="relative z-10 flex w-full max-w-[360px] flex-col items-center gap-7">
+        <Link href="/" className="flex flex-col items-center gap-3 text-center">
+          <div
+            aria-label="Espacio para logo de Orion"
+            className="h-20 w-20 rounded-full border border-white/15 bg-white/[0.03] backdrop-blur-sm shadow-[0_0_40px_rgba(240,196,60,0.12)] overflow-hidden"
+          >
+            {/* Coloca aquí la imagen circular del logo */}
+          </div>
+          <span className="text-xl font-black tracking-[0.28em] text-gold">ORION</span>
+        </Link>
 
-        <div className="rounded-3xl border border-zinc-800 bg-[#0a0d16] p-8 shadow-2xl space-y-5">
+        <div className="w-full space-y-5">
           <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Recuperar Contraseña</h1>
+            <h1 className="text-xl font-bold text-white tracking-tight">Recuperar Contraseña</h1>
             <p className="text-xs text-zinc-400 mt-1">
               El correo de Gmail abre Firebase, no Orion. Gmail suele invalidar ese enlace al
               escanearlo. Usa el botón de esta pantalla.
@@ -56,7 +59,7 @@ export default function ForgotPasswordPage() {
           </div>
 
           {(resetUrl || googleAccount) && (
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 text-xs text-zinc-300 space-y-2">
+            <div className="rounded-xl border border-white/12 bg-white/[0.04] backdrop-blur-md p-3.5 text-xs text-zinc-300 space-y-2">
               {googleAccount && (
                 <p>
                   Esta cuenta también puede entrar con <strong>Continuar con Google</strong>.
@@ -82,7 +85,7 @@ export default function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="tu@email.com"
-                className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-3 text-xs text-white placeholder-zinc-500 outline-none focus:border-gold transition-all"
+                className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 text-xs text-white placeholder-zinc-500 backdrop-blur-md outline-none focus:border-gold focus:bg-white/[0.07] transition-all"
               />
             </div>
 

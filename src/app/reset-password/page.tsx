@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 import { isPasswordStrong, PASSWORD_POLICY_MESSAGE } from "@/lib/passwordPolicy";
 import PasswordStrengthHints from "@/components/PasswordStrengthHints";
+import { ModuleGlyph } from "@/components/ModuleGlyph";
 import { toast } from "@/lib/toast";
 
 function ResetPasswordForm() {
@@ -205,9 +206,14 @@ function ResetPasswordForm() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Ocultar contraseña" : "Ver contraseña"}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors p-1"
                   >
-                    {showPassword ? "👁️" : "🙈"}
+                    {showPassword ? (
+                      <ModuleGlyph id="eye-off" className="h-4 w-4" />
+                    ) : (
+                      <ModuleGlyph id="eye" className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
               </div>

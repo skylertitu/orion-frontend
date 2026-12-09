@@ -28,7 +28,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         {terminal ? (
           children
         ) : (
-          <div className="mx-auto w-full max-w-[1400px] px-5 py-6 sm:px-8">{children}</div>
+          <div className="mx-auto w-full max-w-[1400px] px-5 pt-6 pb-16 sm:px-8">{children}</div>
         )}
       </div>
     </div>
