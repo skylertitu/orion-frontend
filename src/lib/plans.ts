@@ -132,17 +132,17 @@ export function deskNavHrefs(user: PlanBearer): string[] {
 export function deskMenuHrefs(user: PlanBearer): string[] {
   if (!user) return [];
   if (isSuperAdmin(user)) {
-    return [...deskNavHrefs(user), "/admin", "/superadmin", "/planes", "/ajustes", "/perfil"];
+    return [...deskNavHrefs(user), "/admin", "/superadmin", "/suscripcion", "/planes", "/ajustes", "/perfil"];
   }
   if (isStaff(user)) {
-    return [...deskNavHrefs(user), "/admin", "/planes", "/ajustes", "/perfil"];
+    return [...deskNavHrefs(user), "/admin", "/suscripcion", "/planes", "/ajustes", "/perfil"];
   }
-  return [...deskNavHrefs(user), "/planes", "/ajustes", "/perfil"];
+  return [...deskNavHrefs(user), "/suscripcion", "/planes", "/ajustes", "/perfil"];
 }
 
 export function canAccessPath(user: PlanBearer, href: string): boolean {
   if (!user) return false;
-  if (href === "/perfil" || href === "/ajustes" || href === "/planes") return true;
+  if (href === "/perfil" || href === "/ajustes" || href === "/planes" || href === "/suscripcion") return true;
   if (href === "/dashboard") return isStaff(user);
   if (href === "/admin") return isStaff(user);
   if (href === "/superadmin") return isSuperAdmin(user);

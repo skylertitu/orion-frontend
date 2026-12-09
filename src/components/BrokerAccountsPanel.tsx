@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, BrokerAccountPublic, type BrokerStatus } from "@/lib/api";
 import { getUser } from "@/lib/auth";
+import { isStaff } from "@/lib/roles";
 import { toast } from "@/lib/toast";
 import FloatingModal from "@/components/FloatingModal";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
@@ -12,6 +13,7 @@ interface ServiceConfig {
   id: string;
   name: string;
   category: string;
+  connectionMethod: string;
   shortDesc: string;
   accentColor: string;
   badgeBg: string;
@@ -24,6 +26,7 @@ const SERVICES: ServiceConfig[] = [
     id: "binance",
     name: "Binance",
     category: "Cripto Spot & Futuros",
+    connectionMethod: "API Keys · Puente 24/7",
     shortDesc: "Opera pares como BTC, ETH y SOL con tus API Keys o en modo Simulación sin riesgo.",
     accentColor: "#f59e0b",
     badgeBg: "bg-amber-500/10",
@@ -34,6 +37,7 @@ const SERVICES: ServiceConfig[] = [
     id: "mt5",
     name: "MetaTrader 5",
     category: "Forex, Acciones y Metales",
+    connectionMethod: "Puente Nativo · 24/7",
     shortDesc: "Conexión nativa de escritorio en Windows con tu cuenta de broker. Sin robots ni EAs.",
     accentColor: "#10b981",
     badgeBg: "bg-emerald-500/10",
@@ -44,6 +48,7 @@ const SERVICES: ServiceConfig[] = [
     id: "bybit",
     name: "Bybit",
     category: "Criptoactivos & Derivados",
+    connectionMethod: "API Keys · Puente 24/7",
     shortDesc: "Conexión directa mediante API para contratos perpetuos y mercado Spot en Bybit.",
     accentColor: "#f97316",
     badgeBg: "bg-orange-500/10",
@@ -54,11 +59,64 @@ const SERVICES: ServiceConfig[] = [
     id: "tradingview",
     name: "TradingView",
     category: "Alertas & Webhooks",
+    connectionMethod: "Webhook JSON · 24/7",
     shortDesc: "Recibe señales automáticas de tus indicadores y estrategias vía Webhooks cifrados.",
     accentColor: "#3b82f6",
     badgeBg: "bg-blue-500/10",
     badgeBorder: "border-blue-500/30",
     iconText: "TV",
+  },
+];
+
+const FUTURE_SERVICES: Array<{
+  id: string;
+  name: string;
+  category: string;
+  connectionMethod: string;
+  accentColor: string;
+  badgeBg: string;
+  badgeBorder: string;
+  iconText: string;
+}> = [
+  {
+    id: "okx",
+    name: "OKX",
+    category: "Cripto Spot & Perpetuos",
+    connectionMethod: "API Keys · REST / WS",
+    accentColor: "#e4e4e7",
+    badgeBg: "bg-white/[0.06]",
+    badgeBorder: "border-white/15",
+    iconText: "OKX",
+  },
+  {
+    id: "oanda",
+    name: "OANDA",
+    category: "Forex & Commodities",
+    connectionMethod: "REST API v20",
+    accentColor: "#38bdf8",
+    badgeBg: "bg-sky-500/10",
+    badgeBorder: "border-sky-500/25",
+    iconText: "OA",
+  },
+  {
+    id: "ctrader",
+    name: "cTrader",
+    category: "Forex & CFDs",
+    connectionMethod: "Open API · OAuth",
+    accentColor: "#a855f7",
+    badgeBg: "bg-purple-500/10",
+    badgeBorder: "border-purple-500/25",
+    iconText: "cT",
+  },
+  {
+    id: "ibkr",
+    name: "Interactive Brokers",
+    category: "Acciones & Futuros",
+    connectionMethod: "Client Portal Gateway",
+    accentColor: "#ef4444",
+    badgeBg: "bg-red-500/10",
+    badgeBorder: "border-red-500/25",
+    iconText: "IB",
   },
 ];
 
@@ -86,6 +144,7 @@ const emptyForm = {
 };
 
 export default function BrokerAccountsPanel() {
+  const isAdmin = isStaff(getUser());
   const [accounts, setAccounts] = useState<BrokerAccountPublic[]>([]);
   const [statuses, setStatuses] = useState<BrokerStatus[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,6 +156,7 @@ export default function BrokerAccountsPanel() {
   const [showPassword, setShowPassword] = useState(false);
   const [showApiSecret, setShowApiSecret] = useState(false);
   const [showTemplateAccordion, setShowTemplateAccordion] = useState(false);
+  const [showTvModal, setShowTvModal] = useState(false);
 
   // Selector de plataforma cuando se hace clic en "+ Nueva Conexión"
   const [showPlatformPicker, setShowPlatformPicker] = useState(false);
@@ -188,32 +248,33 @@ export default function BrokerAccountsPanel() {
     setShowApiSecret(false);
   }
 
-  function openForm(brokerId: string, defaultMode: "demo" | "live" = "demo") {
+  function openForm(brokerId: string, defaultMode: "demo" | "live" = "live") {
     setShowPlatformPicker(false);
 
     if (brokerId === "tradingview") {
-      const el = document.getElementById("tradingview-hub");
-      if (el) el.scrollIntoView({ behavior: "smooth" });
+      setShowTvModal(true);
       return;
     }
+
+    const effectiveMode: "demo" | "live" = isAdmin ? defaultMode : "live";
 
     setForm({
       ...emptyForm,
       brokerId,
-      executionMode: defaultMode,
-      accountType: brokerId === "mt5" ? defaultMode : "spot",
+      executionMode: effectiveMode,
+      accountType: brokerId === "mt5" ? effectiveMode : "spot",
       accountName:
         brokerId === "mt5"
-          ? defaultMode === "demo" ? "MT5 Simulado" : "Mi Cuenta Real MT5"
+          ? effectiveMode === "demo" ? "MT5 Simulado" : "Mi Cuenta Real MT5"
           : brokerId === "binance"
-            ? defaultMode === "demo" ? "Binance Simulado" : "Binance Spot"
-            : defaultMode === "demo" ? "Bybit Simulado" : "Bybit Spot",
+            ? effectiveMode === "demo" ? "Binance Simulado" : "Binance Spot"
+            : effectiveMode === "demo" ? "Bybit Simulado" : "Bybit Spot",
     });
     setShowForm(true);
   }
 
   function handleSelectPlatformToConnect(brokerId: string) {
-    openForm(brokerId, "demo");
+    openForm(brokerId, isAdmin ? "demo" : "live");
   }
 
   async function handleTest(accountId: number) {
@@ -364,216 +425,199 @@ export default function BrokerAccountsPanel() {
     return SERVICES.find((s) => s.id === form.brokerId) || SERVICES[0];
   }, [form.brokerId]);
 
+  const connectedServicesCount = useMemo(() => {
+    return SERVICES.filter((srv) =>
+      srv.id === "tradingview"
+        ? Boolean(tvConfig?.webhookUrl)
+        : (accountsByBroker.get(srv.id)?.length || 0) > 0
+    ).length;
+  }, [accountsByBroker, tvConfig]);
+
   return (
     <div className="space-y-8">
-      {/* 1. GOOGLE-STYLE HERO BANNER: STATUS & RESUMEN DE SEGURIDAD */}
-      <section className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-r from-zinc-950 via-zinc-900/60 to-zinc-950 p-6 shadow-xl">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-1.5 max-w-2xl">
-            <div className="flex items-center gap-2">
-              <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                Centro de Operaciones Seguro
-              </span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-              Conexiones & Plataformas de Trading
-            </h2>
-            <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-              Conecta tu terminal MetaTrader 5 o tus exchanges en un entorno aislado. Todas las credenciales se almacenan localmente y cifradas mediante <strong>AES-256</strong>.
-            </p>
-          </div>
+      {/* Resumen compacto en una línea (sin contenedores) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="flex items-center gap-4 text-xs">
+          <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            {connectedServicesCount} {connectedServicesCount === 1 ? "conectada" : "conectadas"}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-zinc-400">
+            <span className="h-2 w-2 rounded-full bg-zinc-600" />
+            {SERVICES.length - connectedServicesCount} sin conectar
+          </span>
+        </div>
 
-          {/* Quick Stats Pills */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-2 lg:pt-0">
-            <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2 text-xs">
-              <span className="font-bold text-white">{accounts.length}</span>
-              <span className="text-zinc-400">{accounts.length === 1 ? "cuenta activa" : "cuentas activas"}</span>
-            </div>
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-300">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              <span>MT5 Nativo en PC</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowPlatformPicker(true)}
-              className="flex items-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-black hover:bg-gold/90 transition shadow-lg shadow-gold/20"
+        <button
+          type="button"
+          onClick={() => setShowPlatformPicker(true)}
+          className="rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-black transition hover:bg-gold-light"
+        >
+          + Nueva conexión
+        </button>
+      </div>
+
+      {/* Tarjetas limpias de integraciones */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {SERVICES.map((srv) => {
+          const connectedList = accountsByBroker.get(srv.id) || [];
+          const isConnected = srv.id === "tradingview" ? Boolean(tvConfig?.webhookUrl) : connectedList.length > 0;
+          const primaryAcc = connectedList.find((a) => a.isPrimary) || connectedList[0];
+          const isLive = primaryAcc?.executionMode === "live";
+
+          return (
+            <div
+              key={srv.id}
+              className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
+                isConnected
+                  ? "border-emerald-500/30 bg-white/[0.03]"
+                  : "border-white/[0.08] bg-white/[0.015] hover:border-white/15"
+              }`}
             >
-              <span>+</span>
-              <span>Nueva Conexión</span>
-            </button>
-          </div>
+              <div>
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
+                    style={{ color: srv.accentColor }}
+                  >
+                    {srv.iconText}
+                  </div>
+
+                  {isConnected ? (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        srv.id === "tradingview"
+                          ? "bg-emerald-500/12 text-emerald-400"
+                          : isLive
+                            ? "bg-red-500/12 text-red-400"
+                            : "bg-emerald-500/12 text-emerald-400"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          srv.id !== "tradingview" && isLive ? "bg-red-400" : "bg-emerald-400"
+                        }`}
+                      />
+                      {srv.id === "tradingview"
+                        ? "Conectada"
+                        : !isAdmin
+                          ? "Conectada · REAL"
+                          : isLive
+                            ? "Conectada · REAL"
+                            : "Conectada · DEMO"}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-zinc-600" />
+                      Sin conectar
+                    </span>
+                  )}
+                </div>
+
+                <h3 className="text-sm font-bold text-white">{srv.name}</h3>
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  {isConnected && srv.id !== "tradingview"
+                    ? primaryAcc?.accountName || primaryAcc?.externalRef || srv.category
+                    : srv.category}
+                </p>
+                <p className="mt-1.5 text-[10px] font-mono text-zinc-400/80">{srv.connectionMethod}</p>
+              </div>
+
+              <div className="mt-5 flex items-center gap-2">
+                {srv.id === "tradingview" ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowTvModal(true)}
+                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] py-2 text-xs font-semibold text-white transition hover:border-white/25 hover:bg-white/[0.08]"
+                  >
+                    Webhooks
+                  </button>
+                ) : isConnected ? (
+                  <button
+                    type="button"
+                    onClick={() => openForm(srv.id, isAdmin ? (isLive ? "live" : "demo") : "live")}
+                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
+                  >
+                    Configurar
+                  </button>
+                ) : isAdmin ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openForm(srv.id, "demo")}
+                      className="flex-1 rounded-xl border border-white/10 bg-transparent py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white"
+                    >
+                      Demo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openForm(srv.id, "live")}
+                      className="flex-1 rounded-xl bg-white/10 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+                    >
+                      Conectar
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openForm(srv.id, "live")}
+                    className="w-full rounded-xl bg-white/10 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+                  >
+                    Conectar
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Integraciones futuras del puente 24/7 */}
+      <section className="space-y-3 pt-1">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            Próximas integraciones
+          </h2>
+          <span className="text-[11px] text-zinc-600">Puente 24/7</span>
+        </div>
+
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          {FUTURE_SERVICES.map((srv) => (
+            <div
+              key={srv.id}
+              className="flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.01] p-4 opacity-75 transition hover:opacity-100 hover:border-white/12"
+            >
+              <div>
+                <div className="mb-3.5 flex items-center justify-between gap-2">
+                  <div
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl border font-black text-[11px] tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
+                    style={{ color: srv.accentColor }}
+                  >
+                    {srv.iconText}
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-gold/10 px-2.5 py-0.5 text-[10px] font-semibold text-gold/80">
+                    Próximamente
+                  </span>
+                </div>
+                <h3 className="text-sm font-semibold text-zinc-200">{srv.name}</h3>
+                <p className="mt-0.5 text-[11px] text-zinc-500">{srv.category}</p>
+                <p className="mt-1.5 text-[10px] font-mono text-zinc-500">{srv.connectionMethod}</p>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* 2. GOOGLE SERVICE CARDS GRID */}
-      <div>
-        <div className="mb-3.5 flex items-center justify-between">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-400">
-            Servicios e Integraciones Soportadas
-          </h3>
-          <span className="text-xs text-zinc-500">Configuración en 1 paso</span>
-        </div>
+      {/* Lista minimalista de cuentas vinculadas (sin cuadros anidados) */}
+      {loading ? (
+        <p className="text-xs text-zinc-500">Consultando cuentas...</p>
+      ) : accounts.length > 0 ? (
+        <section className="space-y-3 pt-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Cuentas vinculadas ({accounts.length})
+          </h2>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {SERVICES.map((srv) => {
-            const connectedList = accountsByBroker.get(srv.id) || [];
-            const isConnected = srv.id === "tradingview" ? Boolean(tvConfig?.webhookUrl) : connectedList.length > 0;
-            const primaryAcc = connectedList.find((a) => a.isPrimary) || connectedList[0];
-            const isLive = primaryAcc?.executionMode === "live";
-
-            return (
-              <div
-                key={srv.id}
-                className={`group relative flex flex-col justify-between rounded-2xl border p-5 transition duration-200 ${
-                  isConnected
-                    ? "border-zinc-700/80 bg-zinc-900/60 shadow-lg"
-                    : "border-zinc-800/80 bg-zinc-950/70 hover:border-zinc-700 hover:bg-zinc-900/40"
-                }`}
-              >
-                {/* Header: Icon & Status Pill */}
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-3.5">
-                    <div
-                      className={`flex h-11 w-11 items-center justify-center rounded-xl border font-black text-sm tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
-                      style={{ color: srv.accentColor }}
-                    >
-                      {srv.iconText}
-                    </div>
-
-                    {/* Google-style Pill */}
-                    {srv.id === "tradingview" ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-1 text-[11px] font-semibold text-blue-400">
-                        <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
-                        Webhook Listo
-                      </span>
-                    ) : isConnected ? (
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-                          isLive
-                            ? "border-red-500/30 bg-red-500/10 text-red-400"
-                            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                        }`}
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${isLive ? "bg-red-400" : "bg-emerald-400"}`} />
-                        {isLive ? "REAL" : "DEMO"}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/80 px-2.5 py-1 text-[11px] font-medium text-zinc-400">
-                        <span className="h-1.5 w-1.5 rounded-full bg-zinc-600" />
-                        Sin conectar
-                      </span>
-                    )}
-                  </div>
-
-                  <h4 className="text-base font-bold text-white group-hover:text-white transition">
-                    {srv.name}
-                  </h4>
-                  <p className="text-[11px] font-medium text-zinc-500 mb-2">{srv.category}</p>
-                  <p className="text-xs text-zinc-400 leading-relaxed line-clamp-2">{srv.shortDesc}</p>
-                </div>
-
-                {/* Footer Actions */}
-                <div className="mt-5 pt-3.5 border-t border-zinc-800/80 flex items-center justify-between gap-2">
-                  {srv.id === "tradingview" ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const el = document.getElementById("tradingview-hub");
-                        if (el) el.scrollIntoView({ behavior: "smooth" });
-                      }}
-                      className="w-full rounded-xl border border-blue-500/30 bg-blue-500/10 py-2 text-xs font-bold text-blue-400 hover:bg-blue-500/20 transition text-center"
-                    >
-                      Ver Webhooks & Alertas
-                    </button>
-                  ) : isConnected ? (
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <div className="truncate text-[11px] font-mono text-zinc-400">
-                        {primaryAcc?.accountName || primaryAcc?.externalRef || "Cuenta vinculada"}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openForm(srv.id, isLive ? "live" : "demo")}
-                        className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 hover:text-white hover:border-zinc-500 transition"
-                      >
-                        Ajustes
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex w-full items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openForm(srv.id, "demo")}
-                        className="flex-1 rounded-xl border border-zinc-700 bg-zinc-900 py-2 text-xs font-semibold text-zinc-200 hover:border-zinc-500 hover:text-white transition"
-                      >
-                        Demo Rápida
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openForm(srv.id, "live")}
-                        className="flex-1 rounded-xl bg-white/10 py-2 text-xs font-bold text-white hover:bg-white/20 transition"
-                      >
-                        Conectar
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 3. SECCIÓN: CUENTAS ACTIVAS CONECTADAS */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-bold text-white">Tus Cuentas Vinculadas</h3>
-            <p className="text-xs text-zinc-400">
-              Administra tus sesiones, prueba la conectividad en vivo o alterna entre modo Simulado y Real.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowPlatformPicker(true)}
-            className="rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 hover:text-white hover:border-zinc-500 transition"
-          >
-            + Vincular otra cuenta
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-8 text-center text-xs text-zinc-500">
-            Consultando estado de cuentas...
-          </div>
-        ) : accounts.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/40 p-8 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-400 mb-3">
-              <ModuleGlyph id="bolt" className="h-6 w-6 text-gold" />
-            </div>
-            <h4 className="text-sm font-bold text-white">Aún no tienes cuentas vinculadas</h4>
-            <p className="mx-auto mt-1 max-w-sm text-xs text-zinc-400">
-              Activa una cuenta Demo con 1 clic para probar cotizaciones en tiempo real, o conecta tu Binance / MetaTrader 5 en modo Real.
-            </p>
-            <div className="mt-4 flex justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => openForm("binance", "demo")}
-                className="rounded-xl bg-gold px-4 py-2 text-xs font-bold text-black hover:bg-gold/90 transition shadow-md shadow-gold/20"
-              >
-                Activar Binance Demo
-              </button>
-              <button
-                type="button"
-                onClick={() => openForm("mt5", "demo")}
-                className="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-200 hover:text-white hover:border-zinc-500 transition"
-              >
-                Activar MetaTrader 5 Demo
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
+          <div className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
             {accounts.map((acc) => {
               const live = (acc.executionMode || "demo") === "live";
               const isMt5 = acc.brokerId === "mt5";
@@ -583,108 +627,80 @@ export default function BrokerAccountsPanel() {
               return (
                 <div
                   key={`broker-acc-${acc.id}`}
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border p-4 bg-zinc-950 transition ${
-                    acc.isPrimary ? "border-gold/40 bg-gold/[0.02]" : "border-zinc-800/80 hover:border-zinc-700"
-                  }`}
+                  className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
                 >
-                  {/* Account Info */}
-                  <div className="flex items-center gap-3.5">
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border font-black text-xs ${
-                        srv?.badgeBg || "bg-zinc-900"
-                      } ${srv?.badgeBorder || "border-zinc-800"}`}
-                      style={{ color: srv?.accentColor || "#fff" }}
-                    >
-                      {srv?.iconText || acc.brokerId.toUpperCase().slice(0, 3)}
-                    </div>
-
-                    <div className="space-y-0.5">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        acc.status === "connected" ? "bg-emerald-400" : "bg-zinc-600"
+                      }`}
+                    />
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-white text-sm">{acc.accountName}</span>
+                        <span className="text-sm font-semibold text-white">{acc.accountName}</span>
+                        <span className="text-[11px] text-zinc-500">{srv?.name || acc.brokerId}</span>
                         {acc.isPrimary && (
-                          <span className="rounded-full bg-gold/15 border border-gold/30 px-2 py-0.5 text-[10px] font-bold text-gold">
+                          <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-gold">
                             Principal
                           </span>
                         )}
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
-                            live
-                              ? "bg-red-500/10 text-red-400 border-red-500/20"
-                              : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            !isAdmin || live ? "bg-emerald-500/12 text-emerald-400" : "bg-gold/15 text-gold"
                           }`}
                         >
-                          {live ? "REAL" : "DEMO"}
-                        </span>
-                        <span
-                          className={`text-[11px] ${
-                            acc.status === "connected" ? "text-emerald-400 font-semibold" : "text-zinc-500"
-                          }`}
-                        >
-                          ● {acc.status === "connected" ? "Conectada" : acc.status}
+                          {!isAdmin || live ? "REAL" : "DEMO"}
                         </span>
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
-                        <span className="capitalize">{srv?.name || acc.brokerId}</span>
-                        {acc.externalRef && (
-                          <span className="font-mono text-zinc-500">Login: {acc.externalRef}</span>
-                        )}
-                        {isMt5 && metaObj.server && (
-                          <span className="text-zinc-500">Servidor: {metaObj.server}</span>
-                        )}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
+                        {acc.externalRef && <span className="font-mono">Login: {acc.externalRef}</span>}
+                        {isMt5 && metaObj.server && <span>{metaObj.server}</span>}
                         {metaObj.balance != null && (
-                          <span className="font-mono font-bold text-emerald-400">
-                            Balance: ${metaObj.balance} {metaObj.currency || "USD"}
+                          <span className="font-mono font-semibold text-emerald-400">
+                            ${metaObj.balance} {metaObj.currency || "USD"}
                           </span>
                         )}
+                        {acc.lastError && <span className="text-red-400">{acc.lastError}</span>}
                       </div>
-
-                      {acc.lastError && (
-                        <p className="text-[11px] text-red-400 mt-1">{acc.lastError}</p>
-                      )}
                     </div>
                   </div>
 
-                  {/* Actions Bar */}
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-zinc-800">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => void handleTest(acc.id)}
                       disabled={testingId === acc.id}
-                      className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:text-white hover:border-zinc-500 transition disabled:opacity-40"
+                      className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-40"
                     >
-                      {testingId === acc.id ? "Comprobando..." : "↻ Probar"}
+                      {testingId === acc.id ? "Probando..." : "Probar"}
                     </button>
-
-                    <button
-                      type="button"
-                      disabled={modeId === acc.id}
-                      onClick={() => void handleMode(acc.id, live ? "demo" : "live")}
-                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                        live
-                          ? "border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-white"
-                          : "border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20"
-                      }`}
-                    >
-                      {modeId === acc.id ? "..." : live ? "Pasar a Demo" : "Pasar a Real"}
-                    </button>
-
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        disabled={modeId === acc.id}
+                        onClick={() => void handleMode(acc.id, live ? "demo" : "live")}
+                        className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+                          live
+                            ? "border-white/10 text-zinc-300 hover:border-white/25 hover:text-white"
+                            : "border-red-500/30 text-red-400 hover:bg-red-500/10"
+                        }`}
+                      >
+                        {modeId === acc.id ? "..." : live ? "A Demo" : "A Real"}
+                      </button>
+                    )}
                     {!acc.isPrimary && (
                       <button
                         type="button"
                         onClick={() => void handlePrimary(acc.id)}
-                        className="rounded-xl px-2.5 py-1.5 text-xs text-zinc-400 hover:text-white transition"
-                        title="Marcar como cuenta principal"
+                        className="px-2 py-1 text-xs text-zinc-400 transition hover:text-white"
                       >
-                        Hacer principal
+                        Principal
                       </button>
                     )}
-
                     <button
                       type="button"
                       onClick={() => void handleDelete(acc.id)}
-                      className="rounded-xl px-2.5 py-1.5 text-xs text-zinc-500 hover:text-red-400 transition"
-                      title="Desvincular esta cuenta"
+                      className="px-2 py-1 text-xs text-zinc-500 transition hover:text-red-400"
                     >
                       Desvincular
                     </button>
@@ -693,126 +709,110 @@ export default function BrokerAccountsPanel() {
               );
             })}
           </div>
-        )}
-      </section>
+        </section>
+      ) : null}
 
-      {/* 4. GOOGLE CLOUD STYLE WEBHOOKS HUB (TRADINGVIEW) */}
-      <section id="tradingview-hub" className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-5 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800/80 pb-4">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-400 font-black text-sm">
-              TV
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-white">TradingView Webhooks</h3>
-              <p className="text-xs text-zinc-400">
-                Pega tu URL y token en la casilla de Webhook de TradingView para ejecutar compras y ventas con tus alertas.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void handleRegenerateToken()}
-            className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:text-white hover:border-zinc-500 transition self-start sm:self-auto"
-          >
-            Regenerar Token
-          </button>
-        </div>
-
+      {/* Modal TradingView Webhooks (bajo demanda) */}
+      <FloatingModal
+        open={showTvModal}
+        onClose={() => setShowTvModal(false)}
+        title="TradingView Webhooks"
+        subtitle="URL y token para conectar tus alertas automáticas"
+      >
         {tvLoading || !tvConfig ? (
-          <p className="text-xs text-zinc-500">Cargando credenciales de TradingView...</p>
+          <p className="text-xs text-zinc-500">Cargando credenciales...</p>
         ) : (
           <div className="space-y-4">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4 space-y-1.5">
-                <label className="block text-xs font-semibold text-zinc-400">
-                  Webhook URL (Pégala en TradingView)
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={tvConfig.webhookUrl}
-                    className="flex-1 rounded-lg border border-zinc-800 bg-black/60 px-3 py-2 text-xs font-mono text-zinc-200 outline-none select-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void copyToClipboard(tvConfig.webhookUrl, "webhookUrl")}
-                    className="rounded-lg bg-zinc-800 hover:bg-zinc-700 px-3 py-2 text-xs font-semibold text-white transition"
-                  >
-                    {copiedKey === "webhookUrl" ? "Copiado" : "Copiar"}
-                  </button>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4 space-y-1.5">
-                <label className="block text-xs font-semibold text-zinc-400">
-                  Token Secreto de Autenticación
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="password"
-                    readOnly
-                    value={tvConfig.token}
-                    className="flex-1 rounded-lg border border-zinc-800 bg-black/60 px-3 py-2 text-xs font-mono text-zinc-200 outline-none select-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void copyToClipboard(tvConfig.token, "token")}
-                    className="rounded-lg bg-zinc-800 hover:bg-zinc-700 px-3 py-2 text-xs font-semibold text-white transition"
-                  >
-                    {copiedKey === "token" ? "Copiado" : "Copiar"}
-                  </button>
-                </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-zinc-400">Webhook URL</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={tvConfig.webhookUrl}
+                  className="flex-1 rounded-lg border border-white/10 bg-black/60 px-3 py-2 text-xs font-mono text-zinc-200 outline-none select-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => void copyToClipboard(tvConfig.webhookUrl, "webhookUrl")}
+                  className="rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
+                >
+                  {copiedKey === "webhookUrl" ? "Copiado" : "Copiar"}
+                </button>
               </div>
             </div>
 
-            {/* Accordion for JSON formats */}
-            <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/30 overflow-hidden">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-zinc-400">Token secreto</label>
+                <button
+                  type="button"
+                  onClick={() => void handleRegenerateToken()}
+                  className="text-[11px] font-semibold text-gold hover:underline"
+                >
+                  Regenerar
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="password"
+                  readOnly
+                  value={tvConfig.token}
+                  className="flex-1 rounded-lg border border-white/10 bg-black/60 px-3 py-2 text-xs font-mono text-zinc-200 outline-none select-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => void copyToClipboard(tvConfig.token, "token")}
+                  className="rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
+                >
+                  {copiedKey === "token" ? "Copiado" : "Copiar"}
+                </button>
+              </div>
+            </div>
+
+            <div className="border-t border-white/10 pt-3">
               <button
                 type="button"
                 onClick={() => setShowTemplateAccordion((prev) => !prev)}
-                className="w-full flex items-center justify-between p-3.5 text-xs font-semibold text-zinc-300 hover:text-white transition"
+                className="flex w-full items-center justify-between text-xs font-semibold text-zinc-300 hover:text-white"
               >
-                <span>Formatos de Alerta para TradingView (JSON)</span>
-                <span className="text-zinc-500">{showTemplateAccordion ? "Ocultar ▲" : "Ver Plantillas ▼"}</span>
+                <span>Plantillas JSON</span>
+                <span className="text-zinc-500">{showTemplateAccordion ? "Ocultar" : "Ver"}</span>
               </button>
 
               {showTemplateAccordion && (
-                <div className="p-4 border-t border-zinc-800 grid gap-4 md:grid-cols-2">
-                  <div className="rounded-xl border border-zinc-800 bg-black/40 p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-white">Plantilla Binance (Cripto)</span>
+                <div className="mt-3 space-y-3">
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-zinc-300">Binance</span>
                       <button
                         type="button"
                         onClick={() =>
                           void copyToClipboard(JSON.stringify(tvConfig.examples.binance, null, 2), "binanceJson")
                         }
-                        className="text-[11px] font-bold text-gold hover:underline"
+                        className="text-[11px] font-semibold text-gold hover:underline"
                       >
-                        {copiedKey === "binanceJson" ? "Copiado" : "Copiar Formato"}
+                        {copiedKey === "binanceJson" ? "Copiado" : "Copiar"}
                       </button>
                     </div>
-                    <pre className="rounded-lg bg-black/80 p-2 text-[10px] font-mono text-zinc-300 overflow-x-auto">
+                    <pre className="overflow-x-auto rounded-lg bg-black/70 p-2.5 text-[10px] font-mono text-zinc-300">
                       {JSON.stringify(tvConfig.examples.binance, null, 2)}
                     </pre>
                   </div>
-
-                  <div className="rounded-xl border border-zinc-800 bg-black/40 p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-white">Plantilla MetaTrader 5 (Forex / Oro)</span>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-zinc-300">MetaTrader 5</span>
                       <button
                         type="button"
                         onClick={() =>
                           void copyToClipboard(JSON.stringify(tvConfig.examples.mt5, null, 2), "mt5Json")
                         }
-                        className="text-[11px] font-bold text-gold hover:underline"
+                        className="text-[11px] font-semibold text-gold hover:underline"
                       >
-                        {copiedKey === "mt5Json" ? "Copiado" : "Copiar Formato"}
+                        {copiedKey === "mt5Json" ? "Copiado" : "Copiar"}
                       </button>
                     </div>
-                    <pre className="rounded-lg bg-black/80 p-2 text-[10px] font-mono text-zinc-300 overflow-x-auto">
+                    <pre className="overflow-x-auto rounded-lg bg-black/70 p-2.5 text-[10px] font-mono text-zinc-300">
                       {JSON.stringify(tvConfig.examples.mt5, null, 2)}
                     </pre>
                   </div>
@@ -821,7 +821,7 @@ export default function BrokerAccountsPanel() {
             </div>
           </div>
         )}
-      </section>
+      </FloatingModal>
 
       {/* 5. MODAL SELECCIONADOR DE PLATAFORMA (Solo si se hace clic en "+ Nueva Conexión") */}
       <FloatingModal
@@ -906,7 +906,8 @@ export default function BrokerAccountsPanel() {
             </div>
           </div>
 
-          {/* Selector de Modo: DEMO vs REAL */}
+          {/* Selector de Modo: DEMO vs REAL (solo Admin) */}
+          {isAdmin && (
           <div>
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-zinc-900/90 p-1 border border-zinc-800">
               <button
@@ -959,6 +960,7 @@ export default function BrokerAccountsPanel() {
               </button>
             </div>
           </div>
+          )}
 
           {/* Nombre identificador de la cuenta */}
           <div>

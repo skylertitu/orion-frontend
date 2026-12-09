@@ -8,7 +8,7 @@ import { clearSession, displayName, getUser } from "@/lib/auth";
 import { canAccessPath, deskNavHrefs, PLAN_LABELS, userPlan } from "@/lib/plans";
 import { isStaff, isSuperAdmin } from "@/lib/roles";
 import { getLocale, setLocale, subscribeLocale, t, type AppLocale, type LocaleKey } from "@/lib/locale";
-import { getDeskMode, setDeskMode, subscribeUiPrefs, type DeskMode } from "@/lib/uiPrefs";
+import { getEffectiveDeskMode, setDeskMode, subscribeUiPrefs, type DeskMode } from "@/lib/uiPrefs";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
 import NetworkStatusBadge from "@/components/NetworkStatusBadge";
 import { toast } from "@/lib/toast";
@@ -44,14 +44,14 @@ export default function DeskTopbar() {
 
   useEffect(() => {
     setLocaleState(setLocale(getLocale()));
-    setDeskModeState(getDeskMode());
+    setDeskModeState(getEffectiveDeskMode(isAdmin));
     const offLocale = subscribeLocale(() => setLocaleState(getLocale()));
-    const offPrefs = subscribeUiPrefs(() => setDeskModeState(getDeskMode()));
+    const offPrefs = subscribeUiPrefs(() => setDeskModeState(getEffectiveDeskMode(isAdmin)));
     return () => {
       offLocale();
       offPrefs();
     };
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     setDockOpen(false);
@@ -81,16 +81,35 @@ export default function DeskTopbar() {
 
   const links = NAV.filter((link) => deskNavHrefs(user).includes(link.href) && canAccessPath(user, link.href));
 
-  function switchDeskMode(next: DeskMode) {
+  async function switchDeskMode(next: DeskMode) {
+    if (!isAdmin) return;
     if (next === deskMode) return;
     if (next === "live") {
       const ok = window.confirm(
-        "¿Pasar a modo operativo REAL?\nLas órdenes podrán ir a cuentas LIVE y mover dinero de verdad. Empieza en DEMO si estás probando."
+        "¿Pasar a modo operativo REAL?\nLas órdenes irán a tus cuentas LIVE conectadas y el modo REAL quedará activado."
       );
       if (!ok) return;
     }
-    setDeskModeState(setDeskMode(next));
-    toast.info(next === "live" ? "Modo REAL activo" : "Modo DEMO activo");
+    const saved = setDeskMode(next);
+    setDeskModeState(saved);
+
+    // Sincronizar cuentas conectadas del admin con el modo elegido (si tiene credenciales para LIVE o volviendo a DEMO)
+    if (user?.id) {
+      try {
+        const listRes = await api.brokerAccounts.list();
+        if (listRes.success && Array.isArray(listRes.data)) {
+          await Promise.allSettled(
+            listRes.data
+              .filter((acc) => (acc.executionMode || "demo") !== next)
+              .map((acc) => api.brokerAccounts.setMode(user.id, acc.id, next))
+          );
+        }
+      } catch {
+        /* mantener preferencia de deskMode guardada */
+      }
+    }
+
+    toast.info(next === "live" ? "Modo REAL activado" : "Modo DEMO activado");
   }
 
   async function logout() {
@@ -129,13 +148,13 @@ export default function DeskTopbar() {
                 style={{
                   transitionDelay: dockOpen ? `${idx * 28}ms` : "0ms",
                 }}
-                className={`group relative flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-xl transition-all duration-250 hover:-translate-y-1 hover:scale-110 ${
+                className={`group relative flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-xl transition-all duration-250 hover:-translate-y-1.5 hover:scale-110 ${
                   active
-                    ? "border-gold/70 bg-gold/18 text-gold shadow-[0_0_24px_rgba(212,175,55,0.3)]"
-                    : "border-white/12 bg-[#0a0d14]/88 text-white/75 shadow-[0_10px_28px_rgba(0,0,0,0.75)] hover:border-gold/45 hover:bg-[#121622]/95 hover:text-gold"
+                    ? "border-gold/70 bg-gradient-to-b from-gold/25 to-gold/10 text-gold shadow-[0_0_26px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    : "border-white/12 bg-gradient-to-b from-white/[0.07] to-[#080a10]/92 text-white/75 shadow-[0_12px_28px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-gold/45 hover:text-gold"
                 }`}
               >
-                <ModuleGlyph id={link.icon} className="h-[19px] w-[19px]" />
+                <ModuleGlyph id={link.icon} className="h-5 w-5" />
                 <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-[#0a0d14]/95 px-2.5 py-1 text-[10px] font-medium tracking-wide text-white opacity-0 shadow-lg backdrop-blur-md transition-all duration-150 group-hover:-translate-y-0.5 group-hover:opacity-100">
                   {label}
                 </span>
@@ -223,27 +242,33 @@ export default function DeskTopbar() {
             <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-2.5 py-2">
               <NetworkStatusBadge />
 
-              <div className="flex items-center gap-1.5" title="Modo del desk">
-                <button
-                  type="button"
-                  onClick={() => switchDeskMode("demo")}
-                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide transition ${
-                    deskMode === "demo" ? "bg-gold/15 text-gold" : "text-white/40 hover:text-white"
-                  }`}
-                >
-                  Demo
-                </button>
-                <span className="text-white/20">/</span>
-                <button
-                  type="button"
-                  onClick={() => switchDeskMode("live")}
-                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide transition ${
-                    deskMode === "live" ? "bg-red-500/20 text-red-300" : "text-white/40 hover:text-white"
-                  }`}
-                >
+              {isAdmin ? (
+                <div className="flex items-center gap-1.5" title="Modo del desk (solo Admin)">
+                  <button
+                    type="button"
+                    onClick={() => void switchDeskMode("demo")}
+                    className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide transition ${
+                      deskMode === "demo" ? "bg-gold/15 text-gold" : "text-white/40 hover:text-white"
+                    }`}
+                  >
+                    Demo
+                  </button>
+                  <span className="text-white/20">/</span>
+                  <button
+                    type="button"
+                    onClick={() => void switchDeskMode("live")}
+                    className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide transition ${
+                      deskMode === "live" ? "bg-red-500/20 text-red-300" : "text-white/40 hover:text-white"
+                    }`}
+                  >
+                    Real
+                  </button>
+                </div>
+              ) : (
+                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
                   Real
-                </button>
-              </div>
+                </span>
+              )}
             </div>
 
             <Link
@@ -292,6 +317,13 @@ export default function DeskTopbar() {
               icon="user"
               label={t("navPerfil", locale)}
               active={pathname === "/perfil"}
+              onClick={() => setRightOpen(false)}
+            />
+            <DrawerLink
+              href="/suscripcion"
+              icon="subscription"
+              label="Suscripción"
+              active={pathname === "/suscripcion"}
               onClick={() => setRightOpen(false)}
             />
             <DrawerLink

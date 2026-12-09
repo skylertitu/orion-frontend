@@ -34,22 +34,30 @@ export function ModuleGlyph({ id, className }: GlyphProps) {
     case "worker":
       return (
         <Svg className={className}>
-          <circle cx="12" cy="12" r="3" />
-          <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" />
+          <rect x="3" y="3" width="6" height="6" rx="1.5" />
+          <rect x="15" y="3" width="6" height="6" rx="1.5" />
+          <rect x="9" y="15" width="6" height="6" rx="1.5" />
+          <path d="M6 9v2.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5V9" />
+          <path d="M12 13v2" />
         </Svg>
       );
     case "lucy":
       return (
         <Svg className={className}>
-          <path d="M12 4a6 6 0 00-6 6c0 2.2 1.2 4.1 3 5.2V18h6v-2.8c1.8-1.1 3-3 3-5.2a6 6 0 00-6-6z" />
-          <path d="M10 21h4" />
+          <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+          <path d="M19 3v3M17.5 4.5h3" />
+          <path d="M5 17v2.5M3.75 18.25h2.5" />
         </Svg>
       );
     case "market":
       return (
         <Svg className={className}>
-          <path d="M4 19V9l5 4 4-7 7 8" />
-          <path d="M4 19h16" />
+          <path d="M6 4v3M6 15v5" />
+          <rect x="4.25" y="7" width="3.5" height="8" rx="1" />
+          <path d="M12 3v3M12 13v7" />
+          <rect x="10.25" y="6" width="3.5" height="7" rx="1" />
+          <path d="M18 6v4M18 17v3" />
+          <rect x="16.25" y="10" width="3.5" height="7" rx="1" />
         </Svg>
       );
     case "mt5":
@@ -62,7 +70,8 @@ export function ModuleGlyph({ id, className }: GlyphProps) {
     case "indicators":
       return (
         <Svg className={className}>
-          <path d="M4 16c2-6 4-6 6 0s4 6 6 0 4-6 6 0" />
+          <path d="M3 12h3l2.5-6 4 12 2.5-6h6" />
+          <circle cx="19" cy="12" r="1.5" />
         </Svg>
       );
     case "accounts":
@@ -271,29 +280,35 @@ export function ModuleGlyph({ id, className }: GlyphProps) {
     case "dashboard":
       return (
         <Svg className={className}>
-          <rect x="3" y="3" width="7" height="7" rx="1.5" />
-          <rect x="14" y="3" width="7" height="7" rx="1.5" />
-          <rect x="3" y="14" width="7" height="7" rx="1.5" />
-          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          <rect x="3" y="3" width="8" height="10" rx="2" />
+          <rect x="14" y="3" width="7" height="6" rx="2" />
+          <rect x="14" y="12" width="7" height="9" rx="2" />
+          <rect x="3" y="16" width="8" height="5" rx="2" />
         </Svg>
       );
     case "signal":
       return (
         <Svg className={className}>
-          <circle cx="12" cy="12" r="2" />
-          <path d="M16.24 7.76a6 6 0 0 1 0 8.49" />
-          <path d="M7.76 16.24a6 6 0 0 1 0-8.49" />
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-          <path d="M4.93 19.07a10 10 0 0 1 0-14.14" />
+          <circle cx="12" cy="12" r="2.2" />
+          <path d="M16.2 7.8a6 6 0 0 1 0 8.4" />
+          <path d="M7.8 16.2a6 6 0 0 1 0-8.4" />
+          <path d="M19.1 4.9a10 10 0 0 1 0 14.2" />
+          <path d="M4.9 19.1a10 10 0 0 1 0-14.2" />
         </Svg>
       );
     case "plug":
       return (
         <Svg className={className}>
-          <path d="M12 22v-5" />
-          <path d="M9 8V2" />
-          <path d="M15 8V2" />
-          <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+          <path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.7 5.23" />
+          <path d="M14 11a5 5 0 0 0-7.07 0L4.8 13.12a5 5 0 0 0 7.07 7.07l1.42-1.42" />
+        </Svg>
+      );
+    case "subscription":
+      return (
+        <Svg className={className}>
+          <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+          <path d="M2.5 10h19" />
+          <path d="M6.5 15h4" />
         </Svg>
       );
     default:

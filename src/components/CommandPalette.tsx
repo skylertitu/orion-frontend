@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ALL_ORION_MARKETS, formatMarketPair, type OrionMarket } from "@/lib/markets";
-import { setDeskMode, getDeskMode } from "@/lib/uiPrefs";
+import { setDeskMode } from "@/lib/uiPrefs";
+import { getUser } from "@/lib/auth";
+import { isStaff } from "@/lib/roles";
 import { toast } from "@/lib/toast";
 
 interface ActionItem {
@@ -124,35 +126,39 @@ export default function CommandPalette() {
         keywords: "cuentas brokers api keys binance bybit mt5 metatrader wallet",
         onSelect: () => router.push("/cuentas"),
       },
-      {
-        id: "action-desk-demo",
-        type: "action",
-        title: "Cambiar Desk a Modo DEMO",
-        subtitle: "Operaciones simuladas con precios reales sin arriesgar capital",
-        badge: "Demo",
-        keywords: "modo demo simulado prueba",
-        onSelect: () => {
-          setDeskMode("demo");
-          toast.info("Desk cambiado a Modo DEMO");
-        },
-      },
-      {
-        id: "action-desk-real",
-        type: "action",
-        title: "Cambiar Desk a Modo REAL",
-        subtitle: "Ejecución directa en brokers conectados con fondos reales",
-        badge: "Real",
-        keywords: "modo real live dinero produccion",
-        onSelect: () => {
-          const ok = window.confirm(
-            "¿Pasar a modo REAL?\nLas órdenes enviadas moverán fondos en tus cuentas LIVE."
-          );
-          if (ok) {
-            setDeskMode("live");
-            toast.info("Desk cambiado a Modo REAL");
-          }
-        },
-      },
+      ...(isStaff(getUser())
+        ? [
+            {
+              id: "action-desk-demo",
+              type: "action" as const,
+              title: "Cambiar Desk a Modo DEMO",
+              subtitle: "Operaciones simuladas con precios reales (solo Admin)",
+              badge: "Demo",
+              keywords: "modo demo simulado prueba",
+              onSelect: () => {
+                setDeskMode("demo");
+                toast.info("Desk cambiado a Modo DEMO");
+              },
+            },
+            {
+              id: "action-desk-real",
+              type: "action" as const,
+              title: "Cambiar Desk a Modo REAL",
+              subtitle: "Ejecución directa en brokers conectados con fondos reales",
+              badge: "Real",
+              keywords: "modo real live dinero produccion",
+              onSelect: () => {
+                const ok = window.confirm(
+                  "¿Pasar a modo REAL?\nLas órdenes enviadas moverán fondos en tus cuentas LIVE."
+                );
+                if (ok) {
+                  setDeskMode("live");
+                  toast.info("Desk cambiado a Modo REAL");
+                }
+              },
+            },
+          ]
+        : []),
     ];
   }, [router]);
 

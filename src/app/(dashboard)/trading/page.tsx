@@ -15,7 +15,7 @@ import { getUser } from "@/lib/auth";
 import { hasCapability } from "@/lib/plans";
 import { isStaff } from "@/lib/roles";
 import { toast } from "@/lib/toast";
-import { loadUiPrefs, saveUiPrefs } from "@/lib/uiPrefs";
+import { getEffectiveDeskMode, loadUiPrefs, saveUiPrefs, subscribeUiPrefs, type DeskMode } from "@/lib/uiPrefs";
 import { playTradeSound } from "@/lib/sound";
 import { BINANCE_PAIRS, DEFAULT_SYMBOL, formatPair, fetchMarketTickers } from "@/lib/binance";
 import { getMarketsForBroker, defaultSymbolForBroker, formatMarketPair, ALL_ORION_MARKETS } from "@/lib/markets";
@@ -24,75 +24,17 @@ import { hydrateIndicatorScripts, persistIndicatorScripts } from "@/lib/indicato
 import type { IndicatorScript } from "@/lib/indicatorScript";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
 import { openCommandPalette } from "@/components/CommandPalette";
+import {
+  money,
+  priceDigits,
+  type EnginePosition,
+  type LastOrder,
+} from "@/modules/trading/types";
+import { useTradingDesk } from "@/modules/trading/hooks/useTradingDesk";
+import PositionsTable from "@/modules/trading/components/PositionsTable";
 
 const inputClass =
   "w-full appearance-none border-b border-white/15 bg-transparent py-2 text-sm text-white outline-none focus:border-gold [color-scheme:dark]";
-
-type EnginePosition = {
-  broker: string;
-  ticket: string | number;
-  symbol: string;
-  side: string;
-  quantity: number;
-  lot?: number;
-  openPrice: number;
-  currentPrice: number;
-  profit: number;
-  sl?: number;
-  tp?: number;
-  openTime?: string;
-  comment?: string;
-  brokerAccountId?: number;
-};
-
-type LastOrder = {
-  at: string;
-  broker: string;
-  symbol: string;
-  side: string;
-  amount: string;
-  ticket?: string | number;
-  price?: number;
-};
-
-function asNumber(value: unknown): number {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function normalizePosition(raw: Record<string, unknown>): EnginePosition {
-  const side = String(raw.side || "").toLowerCase();
-  return {
-    broker: String(raw.broker || ""),
-    ticket: (raw.ticket as string | number) ?? "",
-    symbol: String(raw.symbol || ""),
-    side: side === "sell" || side === "short" ? "sell" : "buy",
-    quantity: asNumber(raw.quantity ?? raw.qty),
-    lot: raw.lot != null ? asNumber(raw.lot) : undefined,
-    openPrice: asNumber(raw.openPrice ?? raw.entry),
-    currentPrice: asNumber(raw.currentPrice ?? raw.current),
-    profit: asNumber(raw.profit ?? raw.pnl),
-    sl: raw.sl != null ? asNumber(raw.sl) : undefined,
-    tp: raw.tp != null ? asNumber(raw.tp) : undefined,
-    openTime: typeof raw.openTime === "string" ? raw.openTime : undefined,
-    comment: typeof raw.comment === "string" ? raw.comment : undefined,
-    brokerAccountId: raw.brokerAccountId != null ? asNumber(raw.brokerAccountId) : undefined,
-  };
-}
-
-function money(value: number, digits = 2): string {
-  if (!Number.isFinite(value)) return "—";
-  return value.toLocaleString("en-US", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-}
-
-function priceDigits(price: number): number {
-  if (price >= 1000) return 2;
-  if (price >= 1) return 4;
-  return 6;
-}
 
 type MotorTab = "control" | "integraciones" | "operar" | "jupiter";
 
@@ -111,9 +53,7 @@ export default function TradingPage() {
   const [quantity, setQuantity] = useState("");
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");
-  const [positions, setPositions] = useState<EnginePosition[]>([]);
-  const [accounts, setAccounts] = useState<BrokerAccountPublic[]>([]);
-  const [brokers, setBrokers] = useState<BrokerStatus[]>([]);
+  const { accounts, brokers, positions, loadAccounts, loadPositions } = useTradingDesk(8000);
   const [scripts, setScripts] = useState<IndicatorScript[]>([]);
   const [livePrice, setLivePrice] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -127,6 +67,12 @@ export default function TradingPage() {
   // One-Click Trading y Sonido
   const [oneClickTrading, setOneClickTrading] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [deskMode, setDeskModeState] = useState<DeskMode>(() => getEffectiveDeskMode(isAdmin));
+
+  useEffect(() => {
+    setDeskModeState(getEffectiveDeskMode(isAdmin));
+    return subscribeUiPrefs(() => setDeskModeState(getEffectiveDeskMode(isAdmin)));
+  }, [isAdmin]);
 
   // Calculadora de Riesgo
   const [showRiskCalc, setShowRiskCalc] = useState(false);
@@ -219,25 +165,6 @@ export default function TradingPage() {
     url.searchParams.set("tab", next);
     window.history.replaceState({}, "", url);
   }
-
-  const loadAccounts = useCallback(async () => {
-    const [accRes, brokerRes] = await Promise.all([api.brokerAccounts.list(), api.engine.brokers()]);
-    if (accRes.success && Array.isArray(accRes.data)) setAccounts(accRes.data);
-    if (brokerRes.success && Array.isArray(brokerRes.data)) setBrokers(brokerRes.data);
-  }, []);
-
-  const loadPositions = useCallback(async () => {
-    const res = await api.engine.positions();
-    if (!res.success || !Array.isArray(res.data)) return;
-    setPositions((res.data as Record<string, unknown>[]).map(normalizePosition));
-  }, []);
-
-  useEffect(() => {
-    void loadAccounts();
-    void loadPositions();
-    const id = setInterval(() => void loadPositions(), 8000);
-    return () => clearInterval(id);
-  }, [loadAccounts, loadPositions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -336,21 +263,12 @@ export default function TradingPage() {
       return;
     }
 
-    const accountMode = (selectedAccount?.executionMode || "demo") === "live" ? "LIVE" : "DEMO";
-    const deskMode = loadUiPrefs().deskMode;
-    if (deskMode === "demo" && accountMode === "LIVE") {
-      toast.error("El desk está en DEMO. Pasa a Real en la barra o usa una cuenta DEMO.");
-      return;
-    }
-    if (deskMode === "live" && accountMode === "DEMO") {
-      toast.info("Desk en Real, pero esta cuenta sigue en DEMO. La orden será simulada.");
-    }
-
-    const mode = accountMode;
-    const skipConfirm = oneClickTrading && mode !== "LIVE";
-    if (!skipConfirm && (mode === "LIVE" || loadUiPrefs().confirmOrders)) {
+    const effectiveMode: DeskMode = isAdmin ? deskMode : "live";
+    const modeLabel = effectiveMode === "demo" ? "DEMO" : "REAL";
+    const skipConfirm = oneClickTrading && effectiveMode !== "live";
+    if (!skipConfirm && (effectiveMode === "live" || loadUiPrefs().confirmOrders)) {
       const ok = window.confirm(
-        `¿Enviar ${side === "buy" ? "COMPRA" : "VENTA"} ${mode} de ${qty} ${symbol} en ${brokerLabel}?`
+        `¿Enviar ${side === "buy" ? "COMPRA" : "VENTA"} ${modeLabel} de ${qty} ${symbol} en ${brokerLabel}?`
       );
       if (!ok) return;
     }
@@ -906,8 +824,8 @@ export default function TradingPage() {
               : !canTrade
                 ? "Conecta una cuenta en /cuentas"
                 : side === "buy"
-                  ? `Enviar compra (${(selectedAccount?.executionMode || "demo").toUpperCase()})`
-                  : `Enviar venta (${(selectedAccount?.executionMode || "demo").toUpperCase()})`}
+                  ? `Enviar compra (${(isAdmin && deskMode === "demo") ? "DEMO" : "REAL"})`
+                  : `Enviar venta (${(isAdmin && deskMode === "demo") ? "DEMO" : "REAL"})`}
           </button>
         </form>
 
@@ -932,127 +850,16 @@ export default function TradingPage() {
         </div>
       </div>
 
-      <section className="rounded-2xl border border-zinc-800/80 bg-zinc-950 p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3">
-          <div>
-            <h2 className="font-bold text-white">Posiciones abiertas</h2>
-            <p className="text-[11px] text-zinc-500">Lo que el broker reporta ahora mismo. Puedes cerrar desde aquí.</p>
-          </div>
-          <div className="flex items-center gap-2">
-            {positions.length >= 2 && (
-              <button
-                type="button"
-                disabled={closingAll}
-                onClick={closeAllPositions}
-                className="flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-xs font-bold text-red-300 transition hover:bg-red-500/20 disabled:opacity-40"
-              >
-                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-                {closingAll ? "Cerrando lote..." : `Cerrar todas (${positions.length})`}
-              </button>
-            )}
-            <span className="rounded-md border border-zinc-700 px-2 py-0.5 font-mono text-xs text-zinc-300">
-              {positions.length}
-            </span>
-          </div>
-        </div>
-
-        {positions.length === 0 ? (
-          <p className="py-8 text-center text-sm text-zinc-500">
-            No hay posiciones abiertas. Cuando envíes una orden, aparecerá aquí con su P&L.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-mono">
-              <thead className="text-[10px] uppercase tracking-wider text-zinc-500">
-                <tr className="border-b border-zinc-800">
-                  <th className="px-3 py-2">Par</th>
-                  <th className="px-3 py-2">Lado</th>
-                  <th className="px-3 py-2">Cantidad</th>
-                  <th className="px-3 py-2">Entrada</th>
-                  <th className="px-3 py-2">Actual</th>
-                  <th className="px-3 py-2">P&L</th>
-                  <th className="px-3 py-2">SL / TP</th>
-                  <th className="px-3 py-2">Broker</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {positions.map((pos) => {
-                  const key = `${pos.broker}-${pos.ticket}-${pos.symbol}`;
-                  const digits = priceDigits(pos.currentPrice || pos.openPrice);
-                  return (
-                    <tr key={key} className="border-b border-zinc-900 hover:bg-zinc-900/40">
-                      <td className="px-3 py-3 font-bold text-white">{formatPair(pos.symbol)}</td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={`rounded px-2 py-0.5 text-[10px] font-bold ${
-                            pos.side === "buy"
-                              ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
-                              : "border border-red-500/30 bg-red-500/15 text-red-400"
-                          }`}
-                        >
-                          {pos.side === "buy" ? "COMPRA" : "VENTA"}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-zinc-300">
-                        {pos.lot ? `${pos.lot} lot` : pos.quantity || "—"}
-                      </td>
-                      <td className="px-3 py-3 text-zinc-300">{money(pos.openPrice, digits)}</td>
-                      <td className="px-3 py-3 text-white">{money(pos.currentPrice, digits)}</td>
-                      <td className="px-3 py-3">
-                        <div className={`font-bold ${pos.profit >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                          {pos.profit >= 0 ? "+" : ""}
-                          {money(pos.profit)}
-                        </div>
-                        {pos.openPrice > 0 && pos.currentPrice > 0 && (
-                          <div
-                            className={`text-[10px] font-medium ${
-                              pos.profit >= 0 ? "text-emerald-400/70" : "text-red-400/70"
-                            }`}
-                          >
-                            {pos.profit >= 0 ? "+" : ""}
-                            {(
-                              ((pos.currentPrice - pos.openPrice) / pos.openPrice) *
-                              (pos.side === "buy" ? 100 : -100)
-                            ).toFixed(2)}
-                            %
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-3 text-zinc-500">
-                        {pos.sl || pos.tp ? `${pos.sl ?? "—"} / ${pos.tp ?? "—"}` : "—"}
-                      </td>
-                      <td className="px-3 py-3 uppercase text-zinc-400">{pos.broker}</td>
-                      <td className="px-3 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {pos.openPrice > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => applyBreakeven(pos)}
-                              className="rounded-lg border border-gold/30 bg-gold/10 px-2 py-1 text-[10px] font-bold text-gold transition hover:bg-gold/20"
-                              title="Fijar Stop Loss al precio de entrada para asegurar la operación (Breakeven)"
-                            >
-                              BE
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={!pos.ticket || closing === `${pos.broker}-${pos.ticket}`}
-                            onClick={() => void closePosition(pos)}
-                            className="rounded-lg border border-zinc-700 px-2 py-1 text-[10px] font-bold uppercase text-zinc-300 hover:border-red-500/40 hover:text-red-400 disabled:opacity-40"
-                          >
-                            {closing === `${pos.broker}-${pos.ticket}` ? "Cerrando..." : "Cerrar"}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <PositionsTable
+        positions={positions}
+        openPnl={openPnl}
+        closingKey={closing}
+        closingAll={closingAll}
+        onRefresh={() => void loadPositions()}
+        onCloseAll={() => void closeAllPositions()}
+        onCloseOne={(pos) => void closePosition(pos)}
+        onBreakeven={(pos) => void applyBreakeven(pos)}
+      />
 
       {canSignals && (
         <LucySignalsPanel

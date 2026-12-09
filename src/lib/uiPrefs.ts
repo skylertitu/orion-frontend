@@ -52,6 +52,11 @@ export function getDeskMode(): DeskMode {
   return loadUiPrefs().deskMode;
 }
 
+export function getEffectiveDeskMode(isAdmin: boolean): DeskMode {
+  if (!isAdmin) return "live";
+  return loadUiPrefs().deskMode;
+}
+
 export function setDeskMode(mode: DeskMode): DeskMode {
   return saveUiPrefs({ deskMode: mode }).deskMode;
 }
