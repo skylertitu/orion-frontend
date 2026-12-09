@@ -18,7 +18,7 @@ export default function DashboardLayout({
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const terminal = pathname === "/mercado";
+  const terminal = pathname === "/mercado" || pathname === "/estrategias";
 
   return (
     <div className="relative flex h-dvh min-h-0 flex-col overflow-hidden bg-[#07070a] font-sans text-white">

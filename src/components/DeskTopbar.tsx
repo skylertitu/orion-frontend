@@ -8,10 +8,8 @@ import { clearSession, displayName, getUser } from "@/lib/auth";
 import { canAccessPath, deskNavHrefs, PLAN_LABELS, userPlan } from "@/lib/plans";
 import { isStaff, isSuperAdmin } from "@/lib/roles";
 import { getLocale, setLocale, subscribeLocale, t, type AppLocale, type LocaleKey } from "@/lib/locale";
-import { getEffectiveDeskMode, setDeskMode, subscribeUiPrefs, type DeskMode } from "@/lib/uiPrefs";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
 import NetworkStatusBadge from "@/components/NetworkStatusBadge";
-import { toast } from "@/lib/toast";
 
 const NAV: Array<{ href: string; label: string; icon: string; i18n?: LocaleKey }> = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
@@ -28,7 +26,6 @@ export default function DeskTopbar() {
   const router = useRouter();
   const user = getUser();
   const [locale, setLocaleState] = useState<AppLocale>("es");
-  const [deskMode, setDeskModeState] = useState<DeskMode>("demo");
   const [dockOpen, setDockOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
 
@@ -44,14 +41,11 @@ export default function DeskTopbar() {
 
   useEffect(() => {
     setLocaleState(setLocale(getLocale()));
-    setDeskModeState(getEffectiveDeskMode(isAdmin));
     const offLocale = subscribeLocale(() => setLocaleState(getLocale()));
-    const offPrefs = subscribeUiPrefs(() => setDeskModeState(getEffectiveDeskMode(isAdmin)));
     return () => {
       offLocale();
-      offPrefs();
     };
-  }, [isAdmin]);
+  }, []);
 
   useEffect(() => {
     setDockOpen(false);
@@ -80,37 +74,6 @@ export default function DeskTopbar() {
   }, [dockOpen, rightOpen]);
 
   const links = NAV.filter((link) => deskNavHrefs(user).includes(link.href) && canAccessPath(user, link.href));
-
-  async function switchDeskMode(next: DeskMode) {
-    if (!isAdmin) return;
-    if (next === deskMode) return;
-    if (next === "live") {
-      const ok = window.confirm(
-        "¿Pasar a modo operativo REAL?\nLas órdenes irán a tus cuentas LIVE conectadas y el modo REAL quedará activado."
-      );
-      if (!ok) return;
-    }
-    const saved = setDeskMode(next);
-    setDeskModeState(saved);
-
-    // Sincronizar cuentas conectadas del admin con el modo elegido (si tiene credenciales para LIVE o volviendo a DEMO)
-    if (user?.id) {
-      try {
-        const listRes = await api.brokerAccounts.list();
-        if (listRes.success && Array.isArray(listRes.data)) {
-          await Promise.allSettled(
-            listRes.data
-              .filter((acc) => (acc.executionMode || "demo") !== next)
-              .map((acc) => api.brokerAccounts.setMode(user.id, acc.id, next))
-          );
-        }
-      } catch {
-        /* mantener preferencia de deskMode guardada */
-      }
-    }
-
-    toast.info(next === "live" ? "Modo REAL activado" : "Modo DEMO activado");
-  }
 
   async function logout() {
     if (!window.confirm("¿Seguro que deseas salir de la sesión?")) return;
@@ -237,38 +200,14 @@ export default function DeskTopbar() {
 
           <div className="h-px bg-white/10" />
 
-          {/* Controles rápidos (Latencia, DEMO/REAL, Operar) */}
+          {/* Controles rápidos (Latencia, REAL, Operar) */}
           <div className="space-y-2.5 py-3.5">
             <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-2.5 py-2">
               <NetworkStatusBadge />
 
-              {isAdmin ? (
-                <div className="flex items-center gap-1.5" title="Modo del desk (solo Admin)">
-                  <button
-                    type="button"
-                    onClick={() => void switchDeskMode("demo")}
-                    className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide transition ${
-                      deskMode === "demo" ? "bg-gold/15 text-gold" : "text-white/40 hover:text-white"
-                    }`}
-                  >
-                    Demo
-                  </button>
-                  <span className="text-white/20">/</span>
-                  <button
-                    type="button"
-                    onClick={() => void switchDeskMode("live")}
-                    className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide transition ${
-                      deskMode === "live" ? "bg-red-500/20 text-red-300" : "text-white/40 hover:text-white"
-                    }`}
-                  >
-                    Real
-                  </button>
-                </div>
-              ) : (
-                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                  Real
-                </span>
-              )}
+              <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                Real
+              </span>
             </div>
 
             <Link

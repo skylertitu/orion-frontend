@@ -22,7 +22,6 @@ import {
   signWalletMessage,
   getActiveWallet,
 } from "@/lib/solanaWallet";
-import { loadUiPrefs } from "@/lib/uiPrefs";
 import { toast } from "@/lib/toast";
 import { safeExternalUrl } from "@/lib/safeUrl";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
@@ -72,9 +71,7 @@ export default function JupiterMarketsPanel() {
   const [output, setOutput] = useState("USDC");
   const [amount, setAmount] = useState("0.1");
 
-  const demoMode =
-    loadUiPrefs().deskMode === "demo" || (network?.executionMode || "demo") !== "live";
-  const cluster = network?.cluster || "devnet";
+  const cluster = network?.cluster || "mainnet-beta";
   const walletLabel = walletName ? WALLET_META[walletName].label : "";
 
   const loadBalance = useCallback(async (address: string) => {
@@ -237,16 +234,6 @@ export default function JupiterMarketsPanel() {
     }
     setSwapping(true);
     try {
-      if (demoMode) {
-        const exec = await api.jupiter.simulate({ taker: wallet, input, output, amount: qty, walletLabel });
-        if (!exec.success || exec.data?.status !== "Success") {
-          throw new Error(exec.error || exec.data?.error || "No se simuló el swap");
-        }
-        setLastTx(exec.data.signature || "");
-        toast.success(exec.message || "Swap DEMO simulado");
-        void load(false);
-        return;
-      }
       const orderRes = await api.jupiter.order(input, output, qty, wallet);
       if (!orderRes.success || !orderRes.data?.transaction || !orderRes.data.requestId) {
         throw new Error(orderRes.error || "Jupiter no armó la transacción");
@@ -288,9 +275,7 @@ export default function JupiterMarketsPanel() {
         <div>
           <h2 className="text-lg font-black text-white">Mercados Jupiter</h2>
           <p className="text-sm text-zinc-400">
-            {demoMode
-              ? "Demo/Devnet: conecta una wallet, firma el nonce y simula swaps sin fondos reales."
-              : "Live/Mainnet: cada swap pide aprobación en tu wallet y mueve fondos reales."}
+            Conecta tu wallet para cotizar rutas en Jupiter y ejecutar swaps on-chain con tu firma.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -374,8 +359,6 @@ export default function JupiterMarketsPanel() {
       <div className="rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-xs text-zinc-400">
         <p>
           Red Orion: <span className="font-bold text-white uppercase">{cluster}</span>
-          {" · "}
-          modo <span className="font-bold text-white uppercase">{network?.executionMode || "demo"}</span>
           {network?.rpcHost ? ` · RPC ${network.rpcHost}` : ""}
           {balance ? ` · saldo ${balance.sol.toFixed(4)} SOL` : ""}
           {walletName ? ` · ${WALLET_META[walletName].label}` : ""}
@@ -407,9 +390,7 @@ export default function JupiterMarketsPanel() {
       </div>
       {walletReady && (
         <p className="text-xs text-emerald-400">
-          {demoMode
-            ? "Listo para prácticas: Ver ruta y Simular swap. El airdrop pide SOL de Devnet."
-            : "Wallet vinculada. Ver ruta no gasta SOL. Ejecutar swap sí es on-chain."}
+          Wallet vinculada. Ver ruta no gasta SOL. Ejecutar swap requiere firma en tu wallet.
         </p>
       )}
       {wallet && !walletLinked && (
@@ -429,28 +410,6 @@ export default function JupiterMarketsPanel() {
             >
               {linking ? "Firmando..." : "Vincular con firma"}
             </button>
-          )}
-          {demoMode && (
-            <>
-              <button
-                type="button"
-                disabled={airdropping}
-                onClick={() => void handleAirdrop()}
-                className="rounded-xl border border-zinc-700 px-3 py-2 text-[11px] font-bold uppercase text-zinc-200 disabled:opacity-40"
-              >
-                {airdropping ? "Pidiendo SOL..." : "Airdrop Devnet"}
-              </button>
-              {faucetHref && (
-                <a
-                  href={faucetHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-xl border border-zinc-700 px-3 py-2 text-[11px] font-bold uppercase text-zinc-400 hover:text-white"
-                >
-                  Faucet web
-                </a>
-              )}
-            </>
           )}
         </div>
       )}
@@ -539,13 +498,11 @@ export default function JupiterMarketsPanel() {
             onClick={() => void handleSwap()}
             className="rounded-xl bg-gold px-4 py-2 text-[11px] font-bold uppercase text-black disabled:opacity-40"
           >
-            {swapping ? "Ejecutando..." : demoMode ? "Simular swap" : "Ejecutar swap"}
+            {swapping ? "Ejecutando..." : "Ejecutar swap"}
           </button>
         </div>
         <p className="text-[11px] text-zinc-500">
-          {demoMode
-            ? "Ver ruta consulta Jupiter. Simular swap registra un fill DEMO; no mueve SOL."
-            : `Ver ruta solo consulta Jupiter. Ejecutar swap pide firma en ${walletLabel || "tu wallet"} y mueve fondos reales.`}
+          {`Ver ruta solo consulta Jupiter. Ejecutar swap pide firma en ${walletLabel || "tu wallet"}.`}
         </p>
         {quote && (
           <p className="text-sm text-zinc-300">
@@ -564,7 +521,7 @@ export default function JupiterMarketsPanel() {
           </a>
         )}
         {lastTx.startsWith("SIMULATED-") && (
-          <p className="text-[11px] font-mono text-emerald-400">Fill DEMO {lastTx}</p>
+          <p className="text-[11px] font-mono text-emerald-400">Referencia {lastTx}</p>
         )}
       </form>
 
@@ -578,7 +535,6 @@ export default function JupiterMarketsPanel() {
                 <li key={row.id} className="flex items-center justify-between gap-2">
                   <span>
                     {row.asset} · {row.amount} · {row.status}
-                    {row.note?.startsWith("DEMO") ? " · DEMO" : ""}
                   </span>
                   {href ? (
                     <a href={href} target="_blank" rel="noreferrer" className="font-mono text-gold hover:underline">

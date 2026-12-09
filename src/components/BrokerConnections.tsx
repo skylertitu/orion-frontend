@@ -7,19 +7,19 @@ import { toast } from "@/lib/toast";
 
 const STEPS: Record<string, string[]> = {
   binance: [
-    "Conecta tu cuenta en Cuentas con API Key y Secret.",
-    "Empieza en DEMO: la prueba de conexión es real, las órdenes no.",
-    "Pasa a LIVE solo cuando quieras operar de verdad.",
+    "Conecta tu cuenta en Conexiones con API Key y Secret.",
+    "Habilita permisos de lectura y Spot Trading (sin retiros).",
+    "Prueba la conexión para empezar a operar en tiempo real.",
   ],
   bybit: [
-    "Conecta tu cuenta en Cuentas con API Key y Secret.",
-    "Permisos de lectura y trading en Bybit.",
-    "DEMO por defecto. LIVE envía órdenes reales.",
+    "Conecta tu cuenta en Conexiones con API Key y Secret.",
+    "Permisos de lectura y trading en Bybit (sin retiros).",
+    "Verifica la conexión para operar en directo.",
   ],
   mt5: [
     "MT_ENABLED=true en backend/.env",
-    "MetaTrader abierto con EA OrionBridge.",
-    "AutoTrading activo en MT.",
+    "MetaTrader abierto con el conector de Orion.",
+    "AutoTrading activo en MT5.",
   ],
 };
 

@@ -13,7 +13,9 @@ import {
   formatMarketPair,
 } from "@/lib/markets";
 import {
+  DEFAULT_SCRIPTS,
   loadIndicatorScripts,
+  newIndicatorScript,
   type IndicatorScript,
 } from "@/lib/indicatorScript";
 import { hydrateIndicatorScripts, persistIndicatorScripts } from "@/lib/indicatorSync";
@@ -33,7 +35,10 @@ import {
 import { useMarketStream } from "@/modules/market/hooks/useMarketStream";
 import MarketWatchlist from "@/modules/market/components/MarketWatchlist";
 import MarketBottomPanel from "@/modules/market/components/MarketBottomPanel";
-import MarketOrderDrawer from "@/modules/market/components/MarketOrderDrawer";
+import MarketOrderDrawer, {
+  INDICATOR_DRAG_MIME,
+  type DragIndicatorPayload,
+} from "@/modules/market/components/MarketOrderDrawer";
 
 const DOCK_STORAGE_KEY = "orion_mercado_dock_v1";
 
@@ -96,7 +101,8 @@ export default function MercadoPage() {
   const [marketCategory, setMarketCategory] = useState<MarketCategory>("all");
   const [dockOpen, setDockOpenState] = useState(false);
   const [rightDockOpen, setRightDockOpenState] = useState(false);
-  const [rightTab, setRightTab] = useState<"order" | "positions" | "orders">("order");
+  const [rightTab, setRightTab] = useState<"order" | "indicators">("order");
+  const [isDraggingIndicator, setIsDraggingIndicator] = useState(false);
   const [selectedBroker, setSelectedBroker] = useState("binance");
   const [deskMode, setDeskModeState] = useState<DeskMode>(() => getEffectiveDeskMode(isAdmin));
 
@@ -145,7 +151,15 @@ export default function MercadoPage() {
 
   useEffect(() => {
     const prefs = loadChartPrefs();
-    setSelectedSymbol(prefs.symbol);
+    const symbolParam = new URLSearchParams(window.location.search).get("symbol")?.trim().toUpperCase();
+    const initialSymbol =
+      symbolParam && ALL_DISPLAY_PAIRS.some((p) => p.symbol === symbolParam)
+        ? symbolParam
+        : prefs.symbol;
+    setSelectedSymbol(initialSymbol);
+    if (symbolParam && initialSymbol === symbolParam) {
+      saveChartPrefs({ symbol: initialSymbol });
+    }
     setScripts(loadIndicatorScripts());
     setChartReady(true);
     void hydrateIndicatorScripts().then((list) => {
@@ -157,6 +171,69 @@ export default function MercadoPage() {
     setScripts(next);
     persistIndicatorScripts(next);
   };
+
+  function toggleIndicator(scriptId: string, forceEnable?: boolean) {
+    const target = scripts.find((s) => s.id === scriptId);
+    if (!target || target.blocked) return;
+    const nextEnabled = forceEnable !== undefined ? forceEnable : !target.enabled;
+    persistScripts(
+      scripts.map((s) => (s.id === scriptId ? { ...s, enabled: nextEnabled } : s))
+    );
+    toast.info(
+      nextEnabled
+        ? `“${target.name}” aplicado en la gráfica`
+        : `“${target.name}” quitado de la gráfica`
+    );
+  }
+
+  function addTemplateIndicator(templateId: string) {
+    const tpl = DEFAULT_SCRIPTS.find((t) => t.id === templateId);
+    if (!tpl) return;
+    const existing = scripts.find(
+      (s) => s.id === tpl.id || s.name.trim().toLowerCase() === tpl.name.trim().toLowerCase()
+    );
+    if (existing) {
+      toggleIndicator(existing.id, true);
+      return;
+    }
+    const created = newIndicatorScript({
+      name: tpl.name,
+      source: tpl.source,
+      category: tpl.category,
+      enabled: true,
+    });
+    persistScripts([...scripts, created]);
+    toast.success(`“${tpl.name}” aplicado en la gráfica`);
+  }
+
+  function handleChartDragOver(e: React.DragEvent<HTMLDivElement>) {
+    if (!e.dataTransfer.types.includes(INDICATOR_DRAG_MIME)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    if (!isDraggingIndicator) setIsDraggingIndicator(true);
+  }
+
+  function handleChartDragLeave(e: React.DragEvent<HTMLDivElement>) {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDraggingIndicator(false);
+  }
+
+  function handleChartDrop(e: React.DragEvent<HTMLDivElement>) {
+    setIsDraggingIndicator(false);
+    const raw = e.dataTransfer.getData(INDICATOR_DRAG_MIME);
+    if (!raw) return;
+    e.preventDefault();
+    try {
+      const payload = JSON.parse(raw) as DragIndicatorPayload;
+      if (payload.kind === "script") {
+        toggleIndicator(payload.id, true);
+      } else if (payload.kind === "template") {
+        addTemplateIndicator(payload.id);
+      }
+    } catch {
+      /* ignore malformed drop payload */
+    }
+  }
 
   const isMt5Pair = useMemo(
     () =>
@@ -188,13 +265,9 @@ export default function MercadoPage() {
   }, [selectedBroker, brokerAccounts]);
 
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
-  const isDemo = isAdmin && deskMode === "demo";
-  const canOperateAccount = Boolean(
-    (selectedAccount && selectedAccount.status === "connected") ||
-    isDemo
-  );
+  const canOperateAccount = Boolean(selectedAccount && selectedAccount.status === "connected");
   const isAccountConnected = canOperateAccount;
-  const accountMode = isDemo ? "DEMO" : "REAL";
+  const accountMode = "REAL";
   const openPnl = positions.reduce((sum, p) => sum + p.profit, 0);
 
   async function handleSubmitOrder() {
@@ -224,13 +297,13 @@ export default function MercadoPage() {
       if (res.success) {
         const data = (res.data || {}) as { ticket?: string | number };
         toast.success(
-          `Orden ${ticketSide === "buy" ? "Compra" : "Venta"} ${accountMode} enviada${
+          `Orden ${ticketSide === "buy" ? "Compra" : "Venta"} enviada${
             data.ticket ? ` · #${data.ticket}` : ""
           }`
         );
         void loadPositions();
         void loadTrades();
-        setRightTab("positions");
+        setBottomTab("positions");
       } else {
         toast.error((res as { error?: string }).error || "Error al enviar la orden");
       }
@@ -340,7 +413,6 @@ export default function MercadoPage() {
       rightTab={rightTab}
       onTabChange={setRightTab}
       onCloseDrawer={() => setRightDockOpen(false)}
-      accountMode={accountMode}
       selectedBroker={selectedBroker}
       onBrokerChange={setSelectedBroker}
       brokers={brokers}
@@ -363,227 +435,251 @@ export default function MercadoPage() {
       canOperateAccount={canOperateAccount}
       isSubmittingOrder={isSubmittingOrder}
       onSubmitOrder={() => void handleSubmitOrder()}
-      positions={positions}
-      trades={trades}
-      onRefreshTrades={() => void loadTrades()}
-      openPnl={openPnl}
-      closingTicket={closingTicket}
-      onClosePosition={(broker, ticket) => void handleClosePosition(broker, ticket)}
+      scripts={scripts}
+      onToggleIndicator={(id) => toggleIndicator(id)}
+      onAddTemplateIndicator={(id) => addTemplateIndicator(id)}
     />
   );
 
   return (
     <ModuleGate moduleId="market">
-    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-[#0a0a0a] text-white">
-      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-white/10 px-3">
-        <button
-          type="button"
-          onClick={() => toggleDock()}
-          className="hidden h-7 w-7 items-center justify-center text-white/45 hover:text-gold lg:inline-flex"
-          aria-label={dockOpen ? "Ocultar panel" : "Mostrar panel"}
-          title={dockOpen ? "Ocultar panel" : "Mostrar panel"}
-        >
-          {dockOpen ? "‹" : "›"}
-        </button>
-        <span className="font-mono text-sm font-bold text-white">{formatMarketPair(selectedSymbol)}</span>
-        <span className={`font-mono text-lg font-black ${selectedUp ? "text-gold" : "text-zinc-500"}`}>
-          {selectedPrice ? formatUsd(selectedPrice.price, digits) : "—"}
-        </span>
-        <span className={`font-mono text-xs font-bold ${selectedUp ? "text-gold" : "text-zinc-500"}`}>
-          {selectedPrice ? `${selectedUp ? "+" : ""}${selectedPrice.change.toFixed(2)}%` : ""}
-        </span>
-        <span
-          className={`hidden items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase sm:inline-flex ${
-            streamConnected ? "text-gold" : "text-zinc-500"
-          }`}
-        >
-          <span className={`h-1.5 w-1.5 rounded-full ${streamConnected ? "animate-pulse bg-gold" : "bg-zinc-600"}`} />
-          {streamConnected ? "Live" : "Offline"}
-        </span>
-        <div className="ml-2 hidden items-center gap-0.5 md:flex">
-          {CHART_INTERVALS.map((tf) => (
+    <div className="relative flex h-full w-full min-w-0 overflow-hidden bg-[#0a0a0a] text-white">
+      {/* Left Watchlist Sidebar (Desktop — full height up to the top edge) */}
+      <aside
+        className={`hidden shrink-0 flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] transition-[width] duration-200 lg:flex ${
+          dockOpen ? "w-72" : "w-0 border-r-0"
+        }`}
+      >
+        {dockOpen && (
+          <>
+            <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/10 px-3">
+              <span className="text-[12px] uppercase font-bold tracking-wider text-gold">Mercados</span>
+              <button
+                type="button"
+                onClick={() => setDockOpen(false)}
+                className="text-[12px] text-white/30 hover:text-white"
+                aria-label="Ocultar panel"
+              >
+                Ocultar
+              </button>
+            </div>
+            {watchlistBody}
+          </>
+        )}
+      </aside>
+
+      {/* Main Content Area: Top Bar + Chart / Right Panel */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex h-10 shrink-0 items-center gap-3 border-b border-white/10 px-4">
+          {!dockOpen && (
             <button
-              key={tf.value}
+              type="button"
+              onClick={() => toggleDock()}
+              className="hidden h-7 items-center gap-1 text-xs font-semibold text-white/50 hover:text-gold lg:inline-flex"
+              aria-label="Mostrar mercados"
+              title="Mostrar mercados"
+            >
+              <span>›</span>
+              <span className="text-[11px] uppercase tracking-wider">Mercados</span>
+            </button>
+          )}
+          <div className="ml-2 flex items-center gap-2.5 lg:ml-6">
+            <span className="font-mono text-sm font-bold text-white">{formatMarketPair(selectedSymbol)}</span>
+            <span className={`font-mono text-lg font-black ${selectedUp ? "text-gold" : "text-zinc-500"}`}>
+              {selectedPrice ? formatUsd(selectedPrice.price, digits) : "—"}
+            </span>
+            <span className={`font-mono text-xs font-bold ${selectedUp ? "text-gold" : "text-zinc-500"}`}>
+              {selectedPrice ? `${selectedUp ? "+" : ""}${selectedPrice.change.toFixed(2)}%` : ""}
+            </span>
+          </div>
+          <div className="ml-2 hidden items-center gap-0.5 md:flex">
+            {CHART_INTERVALS.map((tf) => (
+              <button
+                key={tf.value}
+                type="button"
+                onClick={() => {
+                  setChartTf(tf.value);
+                  saveChartPrefs({ interval: tf.value });
+                }}
+                className={`px-2 py-1 text-[10px] font-bold ${
+                  interval === tf.value ? "text-gold" : "text-zinc-500 hover:text-white"
+                }`}
+              >
+                {tf.label}
+              </button>
+            ))}
+            <span className="mx-1.5 h-3.5 w-px bg-white/10" />
+            <button
               type="button"
               onClick={() => {
-                setChartTf(tf.value);
-                saveChartPrefs({ interval: tf.value });
+                setRightTab("indicators");
+                setRightDockOpen(true);
               }}
-              className={`px-2 py-1 text-[10px] font-bold ${
-                interval === tf.value ? "text-gold" : "text-zinc-500 hover:text-white"
+              className={`flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold transition ${
+                rightDockOpen && rightTab === "indicators"
+                  ? "text-gold"
+                  : "text-zinc-400 hover:text-white"
               }`}
+              title="Abrir panel de indicadores"
             >
-              {tf.label}
+              <ModuleGlyph id="indicators" className="h-3.5 w-3.5" />
+              <span>Indicadores</span>
             </button>
-          ))}
-        </div>
-        <div className="ml-auto hidden gap-3 text-[10px] text-zinc-500 lg:flex items-center">
-          <span>H <span className="font-mono text-zinc-200">{selectedPrice?.high ? formatUsd(selectedPrice.high, digits) : "—"}</span></span>
-          <span>L <span className="font-mono text-zinc-200">{selectedPrice?.low ? formatUsd(selectedPrice.low, digits) : "—"}</span></span>
-          <span>Vol <span className="font-mono text-gold">{formatCompact(selectedPrice?.quoteVolume || 0)}</span></span>
+          </div>
+          <div className="ml-auto hidden gap-3 text-[10px] text-zinc-500 lg:flex items-center">
+            <span>H <span className="font-mono text-zinc-200">{selectedPrice?.high ? formatUsd(selectedPrice.high, digits) : "—"}</span></span>
+            <span>L <span className="font-mono text-zinc-200">{selectedPrice?.low ? formatUsd(selectedPrice.low, digits) : "—"}</span></span>
+            <span>Vol <span className="font-mono text-gold">{formatCompact(selectedPrice?.quoteVolume || 0)}</span></span>
 
-          {/* Right panel toggle button */}
-          <button
-            type="button"
-            onClick={() => setRightDockOpen(!rightDockOpen)}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition border ${
-              rightDockOpen
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
-                : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white hover:border-zinc-700"
-            }`}
-            title={rightDockOpen ? "Ocultar panel operativo" : "Abrir panel operativo"}
-          >
-            <span>Operar</span>
-            {positions.length > 0 && (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-black">
-                {positions.length}
-              </span>
-            )}
-            <span className="text-[10px]">{rightDockOpen ? "›" : "‹"}</span>
-          </button>
-        </div>
-        <div className="ml-auto flex gap-2 lg:hidden items-center">
-          <button
-            type="button"
-            onClick={() => toggleDock("watch")}
-            className={`text-[11px] uppercase ${dockOpen && dockTab === "watch" ? "text-gold" : "text-white/45"}`}
-          >
-            Lista
-          </button>
-          <button
-            type="button"
-            onClick={() => setRightDockOpen(!rightDockOpen)}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] uppercase font-bold transition border ${
-              rightDockOpen
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
-                : "border-zinc-800 bg-zinc-900 text-zinc-400"
-            }`}
-          >
-            Operar
-            {positions.length > 0 && (
-              <span className="rounded-full bg-emerald-500 px-1 text-[8px] font-bold text-black">
-                {positions.length}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
-
-      <div className="relative flex min-h-0 flex-1">
-        {/* Left Watchlist Sidebar */}
-        <aside
-          className={`hidden shrink-0 flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] transition-[width] duration-200 lg:flex ${
-            dockOpen ? "w-72" : "w-0 border-r-0"
-          }`}
-        >
-          {dockOpen && (
-            <>
-              <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
-                <span className="text-[12px] uppercase font-bold tracking-wider text-gold">Mercados</span>
-                <button
-                  type="button"
-                  onClick={() => setDockOpen(false)}
-                  className="text-[12px] text-white/30 hover:text-white"
-                  aria-label="Ocultar panel"
-                >
-                  Ocultar
-                </button>
-              </div>
-              {watchlistBody}
-            </>
-          )}
-        </aside>
-
-        {/* Center: Chart + Bottom Positions */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1">
-            {chartReady ? (
-              <LiveChart
-                symbol={selectedSymbol}
-                interval={interval}
-                fill
-                scripts={scripts}
-                onScriptsChange={persistScripts}
-                adminTools={isAdmin}
-                onScriptResults={(results) => {
-                  const next: Record<string, string> = {};
-                  for (const result of results) {
-                    if (result.error) next[result.id] = result.error;
-                  }
-                  setScriptErrors(next);
-                }}
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-sm text-zinc-500">Cargando gráfica...</div>
+            {/* Right panel toggle button (only shown in topbar when right sidebar is collapsed) */}
+            {!rightDockOpen && (
+              <button
+                type="button"
+                onClick={() => setRightDockOpen(true)}
+                className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-bold text-zinc-300 transition hover:border-gold/40 hover:text-gold"
+                title="Abrir panel operativo"
+              >
+                <span>Operar</span>
+                {positions.length > 0 && (
+                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-black">
+                    {positions.length}
+                  </span>
+                )}
+                <span className="text-[10px]">‹</span>
+              </button>
             )}
           </div>
-          <MarketBottomPanel
-            bottomTab={bottomTab}
-            onTabChange={setBottomTab}
-            positions={positions}
-            trades={trades}
-            openPnl={openPnl}
-            closingTicket={closingTicket}
-            onClosePosition={(broker, ticket) => void handleClosePosition(broker, ticket)}
-          />
-        </div>
-
-        {/* Right Dock: Operativas / Posiciones abiertas (Desktop) */}
-        <aside
-          className={`hidden shrink-0 flex-col overflow-hidden border-l border-white/10 bg-[#0a0a0a] transition-[width] duration-200 lg:flex ${
-            rightDockOpen ? "w-[360px]" : "w-0 border-l-0"
-          }`}
-        >
-          {rightDockOpen && rightDockContent}
-        </aside>
-
-        {/* Left Drawer (Mobile) */}
-        {dockOpen && (
-          <button
-            type="button"
-            aria-label="Cerrar panel"
-            className="fixed inset-0 z-30 bg-black/50 lg:hidden"
-            onClick={() => setDockOpen(false)}
-          />
-        )}
-        <aside
-          className={`fixed inset-y-0 left-0 z-40 flex w-[min(100%,20rem)] flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] transition-transform duration-200 lg:hidden ${
-            dockOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
-        >
-          <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
-            <span className="text-[12px] uppercase font-bold tracking-wider text-gold">Mercados</span>
+          <div className="ml-auto flex gap-2 lg:hidden items-center">
             <button
               type="button"
-              onClick={() => setDockOpen(false)}
-              className="flex h-6 w-6 items-center justify-center rounded text-white/40 hover:text-white"
-              aria-label="Cerrar panel de mercados"
+              onClick={() => toggleDock("watch")}
+              className={`text-[11px] uppercase ${dockOpen && dockTab === "watch" ? "text-gold" : "text-white/45"}`}
             >
-              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
+              Lista
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightDockOpen(!rightDockOpen)}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] uppercase font-bold transition border ${
+                rightDockOpen
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                  : "border-zinc-800 bg-zinc-900 text-zinc-400"
+              }`}
+            >
+              Operar
+              {positions.length > 0 && (
+                <span className="rounded-full bg-emerald-500 px-1 text-[8px] font-bold text-black">
+                  {positions.length}
+                </span>
+              )}
             </button>
           </div>
-          {watchlistBody}
-        </aside>
+        </div>
 
-        {/* Right Drawer (Mobile) */}
-        {rightDockOpen && (
+        <div className="relative flex min-h-0 flex-1">
+          {/* Center: Chart + Bottom Positions */}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div
+              className="relative min-h-0 flex-1"
+              onDragOver={handleChartDragOver}
+              onDragLeave={handleChartDragLeave}
+              onDrop={handleChartDrop}
+            >
+              {isDraggingIndicator && (
+                <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-gold/70 bg-black/55 backdrop-blur-[2px]">
+                  <span className="rounded-full bg-gold/15 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-gold">
+                    Suelta aquí para aplicar el indicador en la gráfica
+                  </span>
+                </div>
+              )}
+              {chartReady ? (
+                <LiveChart
+                  symbol={selectedSymbol}
+                  interval={interval}
+                  fill
+                  scripts={scripts}
+                  onScriptsChange={persistScripts}
+                  adminTools={isAdmin}
+                  onScriptResults={(results) => {
+                    const next: Record<string, string> = {};
+                    for (const result of results) {
+                      if (result.error) next[result.id] = result.error;
+                    }
+                    setScriptErrors(next);
+                  }}
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm text-zinc-500">Cargando gráfica...</div>
+              )}
+            </div>
+            <MarketBottomPanel
+              bottomTab={bottomTab}
+              onTabChange={setBottomTab}
+              positions={positions}
+              trades={trades}
+              openPnl={openPnl}
+              closingTicket={closingTicket}
+              onClosePosition={(broker, ticket) => void handleClosePosition(broker, ticket)}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Right Dock: Operativas / Posiciones abiertas (Desktop — full height up to the top edge) */}
+      <aside
+        className={`hidden shrink-0 flex-col overflow-hidden border-l border-white/10 bg-[#08080a] transition-[width] duration-200 lg:flex ${
+          rightDockOpen ? "w-[360px]" : "w-0 border-l-0"
+        }`}
+      >
+        {rightDockOpen && rightDockContent}
+      </aside>
+
+      {/* Left Drawer (Mobile) */}
+      {dockOpen && (
+        <button
+          type="button"
+          aria-label="Cerrar panel"
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          onClick={() => setDockOpen(false)}
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-[min(100%,20rem)] flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] transition-transform duration-200 lg:hidden ${
+          dockOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
+          <span className="text-[12px] uppercase font-bold tracking-wider text-gold">Mercados</span>
           <button
             type="button"
-            aria-label="Cerrar panel operativo"
-            className="fixed inset-0 z-30 bg-black/50 lg:hidden"
-            onClick={() => setRightDockOpen(false)}
-          />
-        )}
-        <aside
-          className={`fixed inset-y-0 right-0 z-40 flex w-[min(100%,22rem)] flex-col overflow-hidden border-l border-white/10 bg-[#0a0a0a] transition-transform duration-200 lg:hidden ${
-            rightDockOpen ? "translate-x-0" : "translate-x-full"
-          }`}
-        >
-          {rightDockContent}
-        </aside>
-      </div>
+            onClick={() => setDockOpen(false)}
+            className="flex h-6 w-6 items-center justify-center rounded text-white/40 hover:text-white"
+            aria-label="Cerrar panel de mercados"
+          >
+            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        {watchlistBody}
+      </aside>
+
+      {/* Right Drawer (Mobile) */}
+      {rightDockOpen && (
+        <button
+          type="button"
+          aria-label="Cerrar panel operativo"
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          onClick={() => setRightDockOpen(false)}
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 right-0 z-40 flex w-[min(100%,22rem)] flex-col overflow-hidden border-l border-white/10 bg-[#0a0a0a] transition-transform duration-200 lg:hidden ${
+          rightDockOpen ? "translate-x-0" : "translate-x-full"
+        }`}
+      >
+        {rightDockContent}
+      </aside>
     </div>
     </ModuleGate>
   );

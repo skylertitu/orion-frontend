@@ -203,11 +203,7 @@ export default function TradingPage() {
   }, [broker, brokerAccounts]);
 
   const selectedAccount = brokerAccounts.find((a) => a.id === accountId);
-  const isDemo = !selectedAccount || (selectedAccount.executionMode || "demo") === "demo";
-  const canTrade = Boolean(
-    (selectedAccount && selectedAccount.status === "connected") ||
-    isDemo
-  );
+  const canTrade = Boolean(selectedAccount && selectedAccount.status === "connected");
   const qty = parseFloat(quantity);
   const notional = Number.isFinite(qty) && livePrice > 0 ? qty * livePrice : 0;
   const openPnl = positions.reduce((sum, p) => sum + p.profit, 0);
@@ -263,12 +259,9 @@ export default function TradingPage() {
       return;
     }
 
-    const effectiveMode: DeskMode = isAdmin ? deskMode : "live";
-    const modeLabel = effectiveMode === "demo" ? "DEMO" : "REAL";
-    const skipConfirm = oneClickTrading && effectiveMode !== "live";
-    if (!skipConfirm && (effectiveMode === "live" || loadUiPrefs().confirmOrders)) {
+    if (!oneClickTrading && loadUiPrefs().confirmOrders) {
       const ok = window.confirm(
-        `¿Enviar ${side === "buy" ? "COMPRA" : "VENTA"} ${modeLabel} de ${qty} ${symbol} en ${brokerLabel}?`
+        `¿Enviar ${side === "buy" ? "COMPRA" : "VENTA"} de ${qty} ${symbol} en ${brokerLabel}?`
       );
       if (!ok) return;
     }
@@ -289,7 +282,7 @@ export default function TradingPage() {
       playTradeSound(side);
       const data = (res.data || {}) as { ticket?: string | number; executedPrice?: number };
       toast.success(
-        `${side === "buy" ? "Compra" : "Venta"} ${(selectedAccount?.executionMode || "demo") === "live" ? "enviada" : "DEMO"} · ${brokerLabel}${data.ticket ? ` · ticket ${data.ticket}` : ""}`
+        `${side === "buy" ? "Compra" : "Venta"} enviada · ${brokerLabel}${data.ticket ? ` · ticket ${data.ticket}` : ""}`
       );
       setLastOrder({
         at: new Date().toISOString(),
@@ -335,7 +328,7 @@ export default function TradingPage() {
 
   async function closePosition(pos: EnginePosition) {
     if (!pos.ticket) return;
-    if (!oneClickTrading && (loadUiPrefs().confirmOrders || (selectedAccount?.executionMode || "demo") === "live")) {
+    if (!oneClickTrading && loadUiPrefs().confirmOrders) {
       const ok = window.confirm(`¿Cerrar ${formatPair(pos.symbol)} ticket ${pos.ticket}?`);
       if (!ok) return;
     }
@@ -454,9 +447,7 @@ export default function TradingPage() {
           value={`${connectedAccounts.length}/${accounts.length || 0}`}
           hint={
             connectedAccounts.length
-              ? connectedAccounts.some((a) => (a.executionMode || "demo") === "live")
-                ? "Hay al menos una cuenta LIVE"
-                : "Listas en DEMO"
+              ? "Listas para operar"
               : "Conecta un broker primero"
           }
         />
@@ -548,9 +539,7 @@ export default function TradingPage() {
             <div>
               <h2 className="font-bold text-white">Nueva orden</h2>
               <p className="text-[11px] text-zinc-500">
-                {(selectedAccount?.executionMode || "demo") === "live"
-                  ? "LIVE: esta orden sale al broker de verdad."
-                  : "DEMO: precios reales, la orden no sale al exchange."}
+                Ejecución directa en tu broker conectado.
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -624,7 +613,7 @@ export default function TradingPage() {
               >
                 {brokerAccounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
-                    {acc.accountName} · {(acc.executionMode || "demo") === "live" ? "LIVE" : "DEMO"} · {acc.status}
+                    {acc.accountName} · {acc.status}
                     {acc.isPrimary ? " · principal" : ""}
                   </option>
                 ))}
@@ -824,8 +813,8 @@ export default function TradingPage() {
               : !canTrade
                 ? "Conecta una cuenta en /cuentas"
                 : side === "buy"
-                  ? `Enviar compra (${(isAdmin && deskMode === "demo") ? "DEMO" : "REAL"})`
-                  : `Enviar venta (${(isAdmin && deskMode === "demo") ? "DEMO" : "REAL"})`}
+                  ? `Enviar compra ${formatPair(symbol)}`
+                  : `Enviar venta ${formatPair(symbol)}`}
           </button>
         </form>
 

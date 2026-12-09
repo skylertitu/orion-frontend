@@ -11,6 +11,7 @@ import {
   getLucyFreeQuota,
   isLucyTradingRequest,
 } from "@/lib/lucyQuota";
+import { ModuleGlyph } from "@/components/ModuleGlyph";
 
 interface ChatMessage {
   id: string;
@@ -28,6 +29,13 @@ interface ChatThread {
 
 const STORAGE_KEY = "orion_lucy_chats_v1";
 
+const QUICK_PROMPTS = [
+  { label: "Analizar BTC/USDT", prompt: "Analiza BTCUSDT en 15m: tendencia, RSI y soportes" },
+  { label: "Tendencia ETH/USDT", prompt: "¿Cuál es la tendencia actual de ETHUSDT?" },
+  { label: "Niveles de SOL/USDT", prompt: "Dame soporte y resistencia de SOLUSDT" },
+  { label: "Pulso del mercado", prompt: "Estado general de BTCUSDT y señal actual" },
+];
+
 function nowTime() {
   return new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 }
@@ -38,21 +46,23 @@ function extractSymbol(text: string): string {
   if (match) return match[0];
   if (upper.includes("ETH")) return "ETHUSDT";
   if (upper.includes("SOL")) return "SOLUSDT";
+  if (upper.includes("BNB")) return "BNBUSDT";
+  if (upper.includes("XRP")) return "XRPUSDT";
   if (upper.includes("BTC")) return "BTCUSDT";
   return "BTCUSDT";
 }
 
 function titleFromText(text: string): string {
   const clean = text.trim().replace(/\s+/g, " ");
-  if (!clean) return "Chat nuevo";
-  return clean.length > 36 ? `${clean.slice(0, 36)}…` : clean;
+  if (!clean) return "Nueva conversación";
+  return clean.length > 34 ? `${clean.slice(0, 34)}…` : clean;
 }
 
 function welcomeMessage(name: string): ChatMessage {
   return {
     id: "welcome",
     sender: "lucy",
-    text: `Hola ${name}. Pregúntame por un par o el estado de Lucy. Este chat usa la API real; no inventa precios ni señales.`,
+    text: `Hola ${name}. Pregúntame por cualquier par o pídeme un análisis en tiempo real. Uso datos reales de mercado y no invento precios ni señales.`,
     time: nowTime(),
   };
 }
@@ -60,7 +70,7 @@ function welcomeMessage(name: string): ChatMessage {
 function newThread(name: string): ChatThread {
   return {
     id: `chat_${Date.now()}`,
-    title: "Chat nuevo",
+    title: "Nueva conversación",
     updatedAt: Date.now(),
     messages: [welcomeMessage(name)],
   };
@@ -98,6 +108,7 @@ export default function LucyChat() {
   const [historyOpen, setHistoryOpen] = useState(true);
   const [quota, setQuota] = useState(() => getLucyFreeQuota());
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const hydrated = useRef(false);
 
   useEffect(() => {
@@ -132,6 +143,7 @@ export default function LucyChat() {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
       setHistoryOpen(false);
     }
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   function selectChat(id: string) {
@@ -158,6 +170,8 @@ export default function LucyChat() {
     const text = (textToSend || input).trim();
     if (!text || loading || !active) return;
 
+    const isDefaultTitle = active.title === "Chat nuevo" || active.title === "Nueva conversación";
+
     if (isLucyTradingRequest(text) && !unlimited) {
       const paywall: ChatMessage = {
         id: `${Date.now()}-pay`,
@@ -170,7 +184,7 @@ export default function LucyChat() {
           t.id === active.id
             ? {
                 ...t,
-                title: t.title === "Chat nuevo" ? titleFromText(text) : t.title,
+                title: isDefaultTitle ? titleFromText(text) : t.title,
                 updatedAt: Date.now(),
                 messages: [
                   ...t.messages,
@@ -227,7 +241,7 @@ export default function LucyChat() {
         t.id === active.id
           ? {
               ...t,
-              title: t.title === "Chat nuevo" ? titleFromText(text) : t.title,
+              title: isDefaultTitle ? titleFromText(text) : t.title,
               updatedAt: Date.now(),
               messages: [...t.messages, userMsg],
             }
@@ -302,36 +316,64 @@ export default function LucyChat() {
     [threads]
   );
 
+  const hasUserMessages = Boolean(active?.messages.some((m) => m.sender === "user"));
+
   return (
-    <div className="flex h-[calc(100dvh-8.5rem)] min-h-[420px] w-full min-w-0 overflow-hidden text-white">
-      {/* History */}
+    <div className="relative flex h-full min-h-[460px] w-full min-w-0 overflow-hidden bg-[#060609] text-white">
+      {/* Subtle futuristic ambient aurora + grid backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            "radial-gradient(ellipse 65% 45% at 55% 0%, rgba(212,168,67,0.11), transparent 65%), radial-gradient(ellipse 40% 35% at 85% 85%, rgba(56,189,248,0.05), transparent 70%)",
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.14]"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px)",
+          backgroundSize: "48px 48px",
+          maskImage: "radial-gradient(ellipse at center, black 30%, transparent 80%)",
+        }}
+      />
+
+      {/* Left History Rail (Desktop) */}
       <aside
-        className={`hidden shrink-0 flex-col border-r border-white/10 transition-[width] duration-200 lg:flex ${
-          historyOpen ? "w-64" : "w-0 border-r-0"
+        className={`relative z-10 hidden shrink-0 flex-col border-r border-white/[0.08] bg-[#08080c]/80 backdrop-blur-xl transition-[width] duration-200 lg:flex ${
+          historyOpen ? "w-64" : "w-0 overflow-hidden border-r-0"
         }`}
       >
         {historyOpen && (
           <>
-            <div className="flex items-center justify-between gap-2 px-3 py-3">
-              <span className="text-[12px] uppercase tracking-wide text-white/40">Historial</span>
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.07] px-4">
+              <div className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_8px_rgba(212,168,67,0.9)]" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                  Sesiones
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={createChat}
-                className="text-[12px] text-gold hover:text-gold-light"
+                className="rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1 text-[11px] font-semibold text-gold transition hover:bg-gold/20"
               >
-                Nuevo
+                + Nuevo
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
+
+            <div className="min-h-0 flex-1 overflow-y-auto scrollbar-none py-2 px-2 space-y-0.5">
               {sorted.map((t) => {
                 const selected = t.id === active?.id;
                 return (
                   <div
                     key={t.id}
-                    className={`group flex items-center gap-2 border-l-2 px-3 py-2.5 ${
+                    className={`group flex items-center gap-2 rounded-xl px-3 py-2.5 transition ${
                       selected
-                        ? "border-gold bg-gold/[0.06]"
-                        : "border-transparent hover:bg-white/[0.03]"
+                        ? "bg-gradient-to-r from-gold/[0.14] to-transparent text-white border-l-2 border-gold"
+                        : "text-zinc-400 hover:bg-white/[0.03] hover:text-zinc-200 border-l-2 border-transparent"
                     }`}
                   >
                     <button
@@ -339,8 +381,8 @@ export default function LucyChat() {
                       onClick={() => selectChat(t.id)}
                       className="min-w-0 flex-1 text-left"
                     >
-                      <p className="truncate text-[13px] text-white">{t.title}</p>
-                      <p className="mt-0.5 text-[11px] text-white/30">
+                      <p className="truncate text-xs font-medium">{t.title}</p>
+                      <p className="mt-0.5 font-mono text-[10px] text-zinc-600">
                         {new Date(t.updatedAt).toLocaleString("es", {
                           day: "2-digit",
                           month: "short",
@@ -352,8 +394,9 @@ export default function LucyChat() {
                     <button
                       type="button"
                       onClick={() => deleteChat(t.id)}
-                      className="shrink-0 text-[11px] text-white/20 opacity-0 hover:text-white group-hover:opacity-100"
-                      aria-label="Eliminar chat"
+                      className="shrink-0 text-xs text-zinc-600 opacity-0 transition hover:text-red-400 group-hover:opacity-100"
+                      aria-label="Eliminar conversación"
+                      title="Eliminar"
                     >
                       ×
                     </button>
@@ -365,124 +408,268 @@ export default function LucyChat() {
         )}
       </aside>
 
-      {/* Chat */}
-      <div className="relative flex min-w-0 flex-1 flex-col">
-        <div className="flex h-11 shrink-0 items-center gap-3 border-b border-white/10 px-3">
-          <button
-            type="button"
-            onClick={() => setHistoryOpen((v) => !v)}
-            className="text-[12px] text-white/40 hover:text-gold"
-            aria-label={historyOpen ? "Ocultar historial" : "Mostrar historial"}
-          >
-            {historyOpen ? "‹ Historial" : "› Historial"}
-          </button>
-          <h2 className="truncate text-[14px] text-white">{active?.title || "Lucy IA"}</h2>
-          {!unlimited && (
-            <span className="hidden text-[11px] text-white/35 sm:inline">
-              Cupo {quota.remaining}/{quota.limit}
-            </span>
-          )}
-          {!unlimited && (
-            <Link href="/senales" className="ml-auto text-[12px] text-gold hover:text-gold-light sm:ml-0">
-              Contratar Señales
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={createChat}
-            className={`text-[12px] text-gold hover:text-gold-light lg:hidden ${unlimited ? "ml-auto" : ""}`}
-          >
-            Nuevo
-          </button>
-        </div>
+      {/* Main Futuristic Chat Area */}
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+        {/* Minimal Translucent Top Header */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] bg-black/20 px-4 pr-12 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.02] text-zinc-400 transition hover:border-gold/40 hover:text-gold"
+              aria-label={historyOpen ? "Ocultar sesiones" : "Mostrar sesiones"}
+              title={historyOpen ? "Ocultar sesiones" : "Mostrar sesiones"}
+            >
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h10M4 18h14" />
+              </svg>
+            </button>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
-          {(active?.messages || []).map((m) => {
-            const isUser = m.sender === "user";
-            return (
-              <div key={m.id} className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}>
-                {!isUser && (
-                  <span className="mb-1 text-[10px] uppercase tracking-wider text-white/30">Lucy</span>
-                )}
-                <div
-                  className={`max-w-[min(100%,36rem)] text-[13px] leading-relaxed ${
-                    isUser ? "text-gold" : "text-white/85"
-                  }`}
-                >
-                  <p>{m.text}</p>
-                  <p className={`mt-1 font-mono text-[10px] ${isUser ? "text-gold/50" : "text-white/25"}`}>
-                    {m.time}
-                  </p>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold shadow-[0_0_16px_rgba(212,168,67,0.3)]">
+                <ModuleGlyph id="lucy" className="h-3.5 w-3.5" />
+                <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#060609]" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold tracking-wider text-white">LUCY IA</span>
+                  <span className="hidden rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-widest text-gold sm:inline-block">
+                    Neural Core
+                  </span>
                 </div>
               </div>
-            );
-          })}
-          {loading && (
-            <p className="text-[12px] text-white/35">Consultando /api/lucy/analyze…</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {!unlimited ? (
+              <>
+                <span className="hidden font-mono text-[11px] text-zinc-500 sm:inline">
+                  {quota.remaining}/{quota.limit} hoy
+                </span>
+                <Link
+                  href="/planes"
+                  className="rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1 text-[11px] font-semibold text-gold transition hover:bg-gold/20"
+                >
+                  Mejorar plan
+                </Link>
+              </>
+            ) : (
+              <span className="hidden items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-emerald-400/90 sm:inline-flex">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                Acceso completo
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={createChat}
+              className="rounded-lg border border-white/10 px-2.5 py-1 text-xs font-semibold text-gold transition hover:border-gold/40 lg:hidden"
+            >
+              + Nuevo
+            </button>
+          </div>
+        </header>
+
+        {/* Conversation Canvas */}
+        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-none px-4 py-6 sm:px-8">
+          {!hasUserMessages ? (
+            /* Futuristic Empty / Welcome Hero */
+            <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center py-6 text-center">
+              {/* Glowing Orbital AI Core */}
+              <div className="relative mb-6 flex h-24 w-24 items-center justify-center">
+                <div className="absolute inset-0 rounded-full bg-gold/15 blur-2xl animate-pulse" />
+                <div
+                  className="absolute inset-0 rounded-full border border-gold/30"
+                  style={{ animation: "spin 18s linear infinite" }}
+                >
+                  <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-gold shadow-[0_0_10px_rgba(212,168,67,0.95)]" />
+                </div>
+                <div
+                  className="absolute inset-2.5 rounded-full border border-dashed border-white/15"
+                  style={{ animation: "spin 28s linear infinite reverse" }}
+                />
+                <div className="relative flex h-12 w-12 items-center justify-center rounded-full border border-gold/50 bg-gradient-to-b from-gold/25 to-black/90 text-gold shadow-[0_0_30px_rgba(212,168,67,0.35)]">
+                  <ModuleGlyph id="lucy" className="h-6 w-6" />
+                </div>
+              </div>
+
+              <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-gold/80">
+                ORION INTELLIGENCE ENGINE
+              </p>
+              <h1 className="mt-2 bg-gradient-to-b from-white via-white to-zinc-400 bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
+                Hola, {name}
+              </h1>
+              <p className="mt-2 max-w-md text-xs leading-relaxed text-zinc-400 sm:text-sm">
+                Consulta tendencias, niveles clave y estado del mercado en tiempo real.
+                Sin datos inventados — conectado directo al motor de Orion.
+              </p>
+
+              {/* Futuristic Quick Prompt Pills */}
+              <div className="mt-7 grid w-full max-w-xl gap-2.5 sm:grid-cols-2">
+                {QUICK_PROMPTS.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => void handleSend(item.prompt)}
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] px-4 py-3 text-left transition hover:border-gold/45 hover:bg-gold/[0.06]"
+                  >
+                    <span className="text-xs font-medium text-zinc-200 transition group-hover:text-white">
+                      {item.label}
+                    </span>
+                    <svg
+                      className="h-3.5 w-3.5 shrink-0 text-zinc-600 transition group-hover:translate-x-0.5 group-hover:text-gold"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            /* Active Message Stream */
+            <div className="mx-auto max-w-3xl space-y-6 pb-4">
+              {(active?.messages || []).map((m) => {
+                const isUser = m.sender === "user";
+                if (isUser) {
+                  return (
+                    <div key={m.id} className="flex justify-end">
+                      <div className="max-w-[82%] rounded-2xl rounded-tr-sm border border-gold/25 bg-gold/[0.11] px-4 py-3 text-sm leading-relaxed text-white backdrop-blur-md">
+                        <p className="whitespace-pre-wrap">{m.text}</p>
+                        <p className="mt-1.5 text-right font-mono text-[10px] text-gold/60">{m.time}</p>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={m.id} className="flex items-start gap-3.5">
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gold/35 bg-gold/10 text-gold shadow-[0_0_14px_rgba(212,168,67,0.2)]">
+                      <ModuleGlyph id="lucy" className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-gold/80">
+                          Lucy IA
+                        </span>
+                        <span className="font-mono text-[10px] text-zinc-600">{m.time}</span>
+                      </div>
+                      <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">
+                        {m.text}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {loading && (
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-gold/15 text-gold animate-pulse">
+                    <ModuleGlyph id="lucy" className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-zinc-400">
+                    <span className="inline-flex gap-1">
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gold [animation-delay:-0.2s]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gold [animation-delay:-0.1s]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gold" />
+                    </span>
+                    <span className="font-mono text-[11px] tracking-wide text-zinc-400">
+                      Procesando análisis en tiempo real...
+                    </span>
+                  </div>
+                </div>
+              )}
+              <div ref={bottomRef} />
+            </div>
           )}
-          <div ref={bottomRef} />
         </div>
 
-        <form
-          onSubmit={onSubmit}
-          className="flex shrink-0 items-center gap-3 border-t border-white/10 px-4 py-3 sm:px-6"
-        >
-          <input
-            type="text"
-            placeholder="Pregunta o pide un símbolo (BTCUSDT)…"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            className="min-w-0 flex-1 border-b border-white/15 bg-transparent py-2 text-sm text-white outline-none placeholder:text-white/25 focus:border-gold"
-          />
-          <button
-            type="submit"
-            disabled={loading || !input.trim()}
-            className="shrink-0 text-[13px] text-gold hover:text-gold-light disabled:opacity-40"
+        {/* Floating Futuristic Composer (Elevated pb-14 to stay clear of the bottom dock arrow) */}
+        <div className="shrink-0 px-4 pb-14 pt-2 sm:px-8">
+          <form
+            onSubmit={onSubmit}
+            className="mx-auto flex max-w-3xl items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[#0d0e14]/90 px-4 py-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl transition focus-within:border-gold/50 focus-within:shadow-[0_0_32px_rgba(212,168,67,0.14)]"
           >
-            Enviar
-          </button>
-        </form>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center text-gold/70">
+              <ModuleGlyph id="lucy" className="h-4 w-4" />
+            </span>
+
+            <input
+              ref={inputRef}
+              type="text"
+              placeholder="Pregúntale a Lucy sobre un par (ej. BTCUSDT, ETHUSDT, SOLUSDT)..."
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent py-1 text-sm text-white outline-none placeholder:text-zinc-500"
+            />
+
+            <button
+              type="submit"
+              disabled={loading || !input.trim()}
+              aria-label="Enviar mensaje"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gold text-black shadow-[0_0_18px_rgba(212,168,67,0.35)] transition hover:bg-gold-light disabled:opacity-30 disabled:shadow-none"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+              </svg>
+            </button>
+          </form>
+
+          <p className="mt-2 text-center font-mono text-[10px] text-zinc-600">
+            {unlimited
+              ? "Lucy Neural Engine · Análisis conectado al API de Orion"
+              : `Cupo gratuito: ${quota.remaining}/${quota.limit} mensajes hoy · Análisis con datos reales`}
+          </p>
+        </div>
       </div>
 
-      {/* Mobile history overlay */}
+      {/* Mobile History Drawer */}
       {historyOpen && (
         <button
           type="button"
           aria-label="Cerrar historial"
-          className="absolute inset-0 z-20 bg-black/50 lg:hidden"
+          className="absolute inset-0 z-20 bg-black/60 backdrop-blur-xs lg:hidden"
           onClick={() => setHistoryOpen(false)}
         />
       )}
       <aside
-        className={`absolute inset-y-0 left-0 z-30 flex w-[min(100%,18rem)] flex-col border-r border-white/10 bg-[#07070a] transition-transform duration-200 lg:hidden ${
+        className={`absolute inset-y-0 left-0 z-30 flex w-[min(100%,18rem)] flex-col border-r border-white/10 bg-[#08080c]/95 backdrop-blur-xl transition-transform duration-200 lg:hidden ${
           historyOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between gap-2 px-3 py-3">
-          <span className="text-[12px] uppercase tracking-wide text-white/40">Historial</span>
+        <div className="flex h-14 items-center justify-between border-b border-white/10 px-4">
+          <span className="text-[11px] font-semibold uppercase tracking-widest text-zinc-400">
+            Sesiones
+          </span>
           <div className="flex items-center gap-3">
-            <button type="button" onClick={createChat} className="text-[12px] text-gold">
-              Nuevo
+            <button type="button" onClick={createChat} className="text-xs font-semibold text-gold">
+              + Nuevo
             </button>
-            <button type="button" onClick={() => setHistoryOpen(false)} className="text-white/40">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(false)}
+              className="text-zinc-400 hover:text-white"
+            >
               ×
             </button>
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto py-2 px-2 space-y-0.5">
           {sorted.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => selectChat(t.id)}
-              className={`block w-full border-l-2 px-3 py-2.5 text-left ${
+              className={`block w-full rounded-xl border-l-2 px-3 py-2.5 text-left transition ${
                 t.id === active?.id
-                  ? "border-gold bg-gold/[0.06]"
-                  : "border-transparent hover:bg-white/[0.03]"
+                  ? "border-gold bg-gold/[0.12] text-white"
+                  : "border-transparent text-zinc-400 hover:bg-white/[0.03]"
               }`}
             >
-              <p className="truncate text-[13px] text-white">{t.title}</p>
-              <p className="mt-0.5 text-[11px] text-white/30">
+              <p className="truncate text-xs font-medium">{t.title}</p>
+              <p className="mt-0.5 font-mono text-[10px] text-zinc-600">
                 {new Date(t.updatedAt).toLocaleString("es", {
                   day: "2-digit",
                   month: "short",

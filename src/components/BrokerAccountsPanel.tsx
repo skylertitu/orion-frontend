@@ -1,19 +1,26 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, BrokerAccountPublic, type BrokerStatus } from "@/lib/api";
+import Link from "next/link";
+import { api, BrokerAccountPublic, type BrokerStatus, type StrategyRecord } from "@/lib/api";
+import { fetchMarketStatus, type PairMarketStatus } from "@/lib/binance";
+import { COMMODITY_MARKETS, CRYPTO_MARKETS, FOREX_MARKETS, INDEX_MARKETS } from "@/lib/markets";
 import { getUser } from "@/lib/auth";
-import { isStaff } from "@/lib/roles";
 import { toast } from "@/lib/toast";
 import FloatingModal from "@/components/FloatingModal";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
+import ConnectedMarketsList from "@/components/ConnectedMarketsList";
+
+type ConnectionsTab = "markets" | "brokers" | "bot";
 
 // Definición enriquecida de servicios de trading soportados
 interface ServiceConfig {
   id: string;
   name: string;
+  group: "broker" | "manager";
   category: string;
   connectionMethod: string;
+  marketsSummary: string;
   shortDesc: string;
   accentColor: string;
   badgeBg: string;
@@ -25,9 +32,11 @@ const SERVICES: ServiceConfig[] = [
   {
     id: "binance",
     name: "Binance",
+    group: "broker",
     category: "Cripto Spot & Futuros",
     connectionMethod: "API Keys · Puente 24/7",
-    shortDesc: "Opera pares como BTC, ETH y SOL con tus API Keys o en modo Simulación sin riesgo.",
+    marketsSummary: `${CRYPTO_MARKETS.length} pares Cripto`,
+    shortDesc: "Opera pares como BTC, ETH y SOL con tus API Keys en tiempo real.",
     accentColor: "#f59e0b",
     badgeBg: "bg-amber-500/10",
     badgeBorder: "border-amber-500/30",
@@ -36,8 +45,10 @@ const SERVICES: ServiceConfig[] = [
   {
     id: "mt5",
     name: "MetaTrader 5",
-    category: "Forex, Acciones y Metales",
+    group: "broker",
+    category: "Forex, Metales e Índices",
     connectionMethod: "Puente Nativo · 24/7",
+    marketsSummary: `${FOREX_MARKETS.length + COMMODITY_MARKETS.length + INDEX_MARKETS.length} mercados Forex/CFD`,
     shortDesc: "Conexión nativa de escritorio en Windows con tu cuenta de broker. Sin robots ni EAs.",
     accentColor: "#10b981",
     badgeBg: "bg-emerald-500/10",
@@ -47,8 +58,10 @@ const SERVICES: ServiceConfig[] = [
   {
     id: "bybit",
     name: "Bybit",
+    group: "broker",
     category: "Criptoactivos & Derivados",
     connectionMethod: "API Keys · Puente 24/7",
+    marketsSummary: `${CRYPTO_MARKETS.length} pares Cripto`,
     shortDesc: "Conexión directa mediante API para contratos perpetuos y mercado Spot en Bybit.",
     accentColor: "#f97316",
     badgeBg: "bg-orange-500/10",
@@ -58,8 +71,10 @@ const SERVICES: ServiceConfig[] = [
   {
     id: "tradingview",
     name: "TradingView",
+    group: "manager",
     category: "Alertas & Webhooks",
     connectionMethod: "Webhook JSON · 24/7",
+    marketsSummary: "Enruta señales a tus brokers conectados",
     shortDesc: "Recibe señales automáticas de tus indicadores y estrategias vía Webhooks cifrados.",
     accentColor: "#3b82f6",
     badgeBg: "bg-blue-500/10",
@@ -126,15 +141,14 @@ const POPULAR_SERVERS = [
   "FTMO-Server",
   "Deriv-Server",
   "XMGlobal-Real",
-  "MetaQuotes-Demo",
 ];
 
 const emptyForm = {
   brokerId: "binance",
   accountName: "",
-  accountType: "demo",
+  accountType: "spot",
   environment: "mainnet",
-  executionMode: "demo" as "demo" | "live",
+  executionMode: "live" as const,
   apiKey: "",
   apiSecret: "",
   mtLogin: "",
@@ -144,12 +158,10 @@ const emptyForm = {
 };
 
 export default function BrokerAccountsPanel() {
-  const isAdmin = isStaff(getUser());
   const [accounts, setAccounts] = useState<BrokerAccountPublic[]>([]);
   const [statuses, setStatuses] = useState<BrokerStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [testingId, setTestingId] = useState<number | null>(null);
-  const [modeId, setModeId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -157,6 +169,11 @@ export default function BrokerAccountsPanel() {
   const [showApiSecret, setShowApiSecret] = useState(false);
   const [showTemplateAccordion, setShowTemplateAccordion] = useState(false);
   const [showTvModal, setShowTvModal] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<ConnectionsTab>("brokers");
+  const [marketStatuses, setMarketStatuses] = useState<PairMarketStatus[]>([]);
+  const [loadingMarketStatuses, setLoadingMarketStatuses] = useState(true);
+  const [strategies, setStrategies] = useState<StrategyRecord[]>([]);
 
   // Selector de plataforma cuando se hace clic en "+ Nueva Conexión"
   const [showPlatformPicker, setShowPlatformPicker] = useState(false);
@@ -189,9 +206,10 @@ export default function BrokerAccountsPanel() {
       return;
     }
     setLoading(true);
-    const [accountsRes, brokersRes] = await Promise.all([
+    const [accountsRes, brokersRes, strategiesRes] = await Promise.all([
       api.brokerAccounts.list(),
       api.engine.brokers(),
+      api.strategies.list().catch(() => ({ success: false, data: [] as StrategyRecord[] })),
     ]);
     if (accountsRes.success && accountsRes.data) {
       setAccounts(accountsRes.data);
@@ -206,6 +224,9 @@ export default function BrokerAccountsPanel() {
         { id: "bybit", label: "Bybit", connected: true, enabled: true },
         { id: "mt5", label: "MetaTrader 5", connected: true, enabled: true },
       ]);
+    }
+    if (strategiesRes.success && Array.isArray(strategiesRes.data)) {
+      setStrategies(strategiesRes.data);
     }
     setLoading(false);
   }, []);
@@ -235,11 +256,24 @@ export default function BrokerAccountsPanel() {
     setTvLoading(false);
   }, []);
 
+  const loadMarketStatuses = useCallback(async () => {
+    setLoadingMarketStatuses(true);
+    try {
+      const rows = await fetchMarketStatus();
+      setMarketStatuses(rows);
+    } catch {
+      /* fallback to default catalog */
+    } finally {
+      setLoadingMarketStatuses(false);
+    }
+  }, []);
+
   useEffect(() => {
     void load();
     void checkMt5Status(false);
     void loadTvConfig();
-  }, [load, checkMt5Status, loadTvConfig]);
+    void loadMarketStatuses();
+  }, [load, checkMt5Status, loadTvConfig, loadMarketStatuses]);
 
   function closeForm() {
     setShowForm(false);
@@ -248,7 +282,7 @@ export default function BrokerAccountsPanel() {
     setShowApiSecret(false);
   }
 
-  function openForm(brokerId: string, defaultMode: "demo" | "live" = "live") {
+  function openForm(brokerId: string) {
     setShowPlatformPicker(false);
 
     if (brokerId === "tradingview") {
@@ -256,25 +290,23 @@ export default function BrokerAccountsPanel() {
       return;
     }
 
-    const effectiveMode: "demo" | "live" = isAdmin ? defaultMode : "live";
-
     setForm({
       ...emptyForm,
       brokerId,
-      executionMode: effectiveMode,
-      accountType: brokerId === "mt5" ? effectiveMode : "spot",
+      executionMode: "live",
+      accountType: brokerId === "mt5" ? "live" : "spot",
       accountName:
         brokerId === "mt5"
-          ? effectiveMode === "demo" ? "MT5 Simulado" : "Mi Cuenta Real MT5"
+          ? "Mi Cuenta MT5"
           : brokerId === "binance"
-            ? effectiveMode === "demo" ? "Binance Simulado" : "Binance Spot"
-            : effectiveMode === "demo" ? "Bybit Simulado" : "Bybit Spot",
+            ? "Binance Spot"
+            : "Bybit Spot",
     });
     setShowForm(true);
   }
 
   function handleSelectPlatformToConnect(brokerId: string) {
-    openForm(brokerId, isAdmin ? "demo" : "live");
+    openForm(brokerId);
   }
 
   async function handleTest(accountId: number) {
@@ -290,28 +322,6 @@ export default function BrokerAccountsPanel() {
       toast.error(res.error || "No se pudo verificar la conexión");
     }
     setTestingId(null);
-  }
-
-  async function handleMode(accountId: number, mode: "demo" | "live") {
-    const current = getUser();
-    if (!current) return;
-    if (
-      mode === "live" &&
-      !window.confirm(
-        "¿Pasar esta cuenta a REAL (LIVE)?\nLas siguientes órdenes se enviarán al broker de verdad."
-      )
-    ) {
-      return;
-    }
-    setModeId(accountId);
-    const res = await api.brokerAccounts.setMode(current.id, accountId, mode);
-    if (res.success && res.data) {
-      setAccounts((prev) => prev.map((a) => (a.id === accountId ? res.data! : a)));
-      toast.success(res.message || (mode === "live" ? "Cuenta activada en modo REAL" : "Cuenta activada en modo DEMO"));
-    } else {
-      toast.error(res.error || "No se pudo cambiar el modo de cuenta");
-    }
-    setModeId(null);
   }
 
   async function handlePrimary(accountId: number) {
@@ -343,14 +353,14 @@ export default function BrokerAccountsPanel() {
     const current = getUser();
     if (!current) return;
 
-    if (form.executionMode === "live" && form.brokerId !== "mt5" && (!form.apiKey.trim() || !form.apiSecret.trim())) {
-      toast.error(`Ingresa tu API Key y API Secret de ${form.brokerId.toUpperCase()} para modo REAL.`);
+    if (form.brokerId !== "mt5" && (!form.apiKey.trim() || !form.apiSecret.trim())) {
+      toast.error(`Ingresa tu API Key y API Secret de ${form.brokerId.toUpperCase()}.`);
       return;
     }
 
-    if (form.executionMode === "live" && form.brokerId === "mt5") {
+    if (form.brokerId === "mt5") {
       if (!form.mtLogin.trim() || !form.mtPassword.trim() || !form.mtServer.trim()) {
-        toast.error("Para conectar MetaTrader 5 en REAL, ingresa tu Login, Contraseña y Servidor.");
+        toast.error("Para conectar MetaTrader 5, ingresa tu Login, Contraseña y Servidor.");
         return;
       }
     }
@@ -360,12 +370,12 @@ export default function BrokerAccountsPanel() {
       userId: current.id,
       brokerId: form.brokerId,
       accountName: form.accountName.trim() || (form.brokerId === "mt5" ? "Cuenta MT5" : `${form.brokerId.toUpperCase()} Spot`),
-      accountType: form.brokerId === "mt5" ? form.executionMode : form.accountType,
+      accountType: form.brokerId === "mt5" ? "live" : form.accountType,
       environment: "mainnet",
       externalRef: form.brokerId === "mt5" && form.mtLogin ? form.mtLogin.trim() : undefined,
       isPrimary: form.isPrimary || accounts.filter((a) => a.brokerId === form.brokerId).length === 0,
       meta: {
-        executionMode: form.executionMode,
+        executionMode: "live",
         ...(form.mtServer ? { server: form.mtServer.trim() } : {}),
       },
       credentials: {
@@ -376,11 +386,7 @@ export default function BrokerAccountsPanel() {
 
     if (res.success) {
       closeForm();
-      toast.success(
-        form.executionMode === "demo"
-          ? "¡Cuenta DEMO activada! Puedes operar de inmediato con precios reales."
-          : "¡Cuenta REAL vinculada y sincronizada con éxito!"
-      );
+      toast.success("¡Cuenta vinculada y sincronizada con éxito!");
       void load();
       void checkMt5Status(false);
     } else {
@@ -433,284 +439,462 @@ export default function BrokerAccountsPanel() {
     ).length;
   }, [accountsByBroker, tvConfig]);
 
+  const activeCryptoMarketsCount = useMemo(() => {
+    if (marketStatuses.length === 0) return CRYPTO_MARKETS.length;
+    return marketStatuses.filter((s) => s.trading).length;
+  }, [marketStatuses]);
+
+  const hasMt5Connected = useMemo(
+    () => accounts.some((a) => a.brokerId === "mt5"),
+    [accounts]
+  );
+
+  const totalConnectedMarketsCount = useMemo(() => {
+    const mt5Count = hasMt5Connected
+      ? FOREX_MARKETS.length + COMMODITY_MARKETS.length + INDEX_MARKETS.length
+      : 0;
+    return activeCryptoMarketsCount + mt5Count;
+  }, [activeCryptoMarketsCount, hasMt5Connected]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const matchesServiceQuery = useCallback(
+    (name: string, category: string, method: string, extra = "") => {
+      if (!normalizedQuery) return true;
+      return `${name} ${category} ${method} ${extra}`.toLowerCase().includes(normalizedQuery);
+    },
+    [normalizedQuery]
+  );
+
+  const brokerServices = useMemo(() => {
+    return SERVICES.filter((srv) =>
+      matchesServiceQuery(srv.name, srv.category, srv.connectionMethod, srv.marketsSummary)
+    );
+  }, [matchesServiceQuery]);
+
+  const filteredFutureServices = useMemo(() => {
+    return FUTURE_SERVICES.filter((srv) =>
+      matchesServiceQuery(srv.name, srv.category, srv.connectionMethod)
+    );
+  }, [matchesServiceQuery]);
+
+  const filteredAccounts = useMemo(() => {
+    if (!normalizedQuery) return accounts;
+    return accounts.filter((acc) => {
+      const srv = SERVICES.find((s) => s.id === acc.brokerId);
+      const metaObj = (acc.meta || {}) as Record<string, unknown>;
+      const haystack = `${acc.accountName} ${acc.brokerId} ${srv?.name || ""} ${acc.externalRef || ""} ${String(metaObj.server || "")}`;
+      return haystack.toLowerCase().includes(normalizedQuery);
+    });
+  }, [accounts, normalizedQuery]);
+
+  const activeBotStrategies = useMemo(() => {
+    const activeOnly = strategies.filter((s) => s.isActive);
+    if (!normalizedQuery) return activeOnly;
+    return activeOnly.filter((s) => {
+      const cfg = (s.config || {}) as unknown as Record<string, unknown>;
+      const haystack = `${s.name} ${s.description || ""} ${String(cfg.symbol || "")} ${String(cfg.broker || "")}`;
+      return haystack.toLowerCase().includes(normalizedQuery);
+    });
+  }, [strategies, normalizedQuery]);
+
+  const connectedAccounts = useMemo(
+    () => filteredAccounts.filter((a) => a.status === "connected"),
+    [filteredAccounts]
+  );
+
+  const botActiveCount = useMemo(
+    () => activeBotStrategies.length + accounts.filter((a) => a.status === "connected").length,
+    [activeBotStrategies, accounts]
+  );
+
   return (
-    <div className="space-y-8">
-      {/* Resumen compacto en una línea (sin contenedores) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-        <div className="flex items-center gap-4 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            {connectedServicesCount} {connectedServicesCount === 1 ? "conectada" : "conectadas"}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-zinc-400">
-            <span className="h-2 w-2 rounded-full bg-zinc-600" />
-            {SERVICES.length - connectedServicesCount} sin conectar
-          </span>
+    <div className="space-y-6">
+      {/* Buscador + Solo 3 filtros */}
+      <div className="space-y-3 border-b border-white/10 pb-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 max-w-md">
+            <svg
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar mercado, broker o estrategia..."
+              className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-2 pl-9 pr-8 text-xs text-white placeholder:text-zinc-500 outline-none transition focus:border-gold/50 focus:bg-white/[0.05]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"
+                aria-label="Limpiar búsqueda"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowPlatformPicker(true)}
+            className="rounded-xl bg-gold px-3.5 py-2 text-xs font-bold text-black transition hover:bg-gold-light"
+          >
+            + Nueva conexión
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowPlatformPicker(true)}
-          className="rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-black transition hover:bg-gold-light"
-        >
-          + Nueva conexión
-        </button>
-      </div>
-
-      {/* Tarjetas limpias de integraciones */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {SERVICES.map((srv) => {
-          const connectedList = accountsByBroker.get(srv.id) || [];
-          const isConnected = srv.id === "tradingview" ? Boolean(tvConfig?.webhookUrl) : connectedList.length > 0;
-          const primaryAcc = connectedList.find((a) => a.isPrimary) || connectedList[0];
-          const isLive = primaryAcc?.executionMode === "live";
-
-          return (
-            <div
-              key={srv.id}
-              className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
-                isConnected
-                  ? "border-emerald-500/30 bg-white/[0.03]"
-                  : "border-white/[0.08] bg-white/[0.015] hover:border-white/15"
-              }`}
-            >
-              <div>
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <div
-                    className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
-                    style={{ color: srv.accentColor }}
-                  >
-                    {srv.iconText}
-                  </div>
-
-                  {isConnected ? (
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        srv.id === "tradingview"
-                          ? "bg-emerald-500/12 text-emerald-400"
-                          : isLive
-                            ? "bg-red-500/12 text-red-400"
-                            : "bg-emerald-500/12 text-emerald-400"
-                      }`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          srv.id !== "tradingview" && isLive ? "bg-red-400" : "bg-emerald-400"
-                        }`}
-                      />
-                      {srv.id === "tradingview"
-                        ? "Conectada"
-                        : !isAdmin
-                          ? "Conectada · REAL"
-                          : isLive
-                            ? "Conectada · REAL"
-                            : "Conectada · DEMO"}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
-                      <span className="h-1.5 w-1.5 rounded-full bg-zinc-600" />
-                      Sin conectar
-                    </span>
-                  )}
-                </div>
-
-                <h3 className="text-sm font-bold text-white">{srv.name}</h3>
-                <p className="mt-0.5 text-[11px] text-zinc-500">
-                  {isConnected && srv.id !== "tradingview"
-                    ? primaryAcc?.accountName || primaryAcc?.externalRef || srv.category
-                    : srv.category}
-                </p>
-                <p className="mt-1.5 text-[10px] font-mono text-zinc-400/80">{srv.connectionMethod}</p>
-              </div>
-
-              <div className="mt-5 flex items-center gap-2">
-                {srv.id === "tradingview" ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowTvModal(true)}
-                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] py-2 text-xs font-semibold text-white transition hover:border-white/25 hover:bg-white/[0.08]"
-                  >
-                    Webhooks
-                  </button>
-                ) : isConnected ? (
-                  <button
-                    type="button"
-                    onClick={() => openForm(srv.id, isAdmin ? (isLive ? "live" : "demo") : "live")}
-                    className="w-full rounded-xl border border-white/12 bg-white/[0.04] py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
-                  >
-                    Configurar
-                  </button>
-                ) : isAdmin ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => openForm(srv.id, "demo")}
-                      className="flex-1 rounded-xl border border-white/10 bg-transparent py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white"
-                    >
-                      Demo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openForm(srv.id, "live")}
-                      className="flex-1 rounded-xl bg-white/10 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-                    >
-                      Conectar
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openForm(srv.id, "live")}
-                    className="w-full rounded-xl bg-white/10 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-                  >
-                    Conectar
-                  </button>
+        {/* SOLO 3 PESTAÑAS */}
+        <div className="flex flex-wrap items-center gap-6 border-t border-white/[0.06] pt-3">
+          {(
+            [
+              { id: "markets", label: "Mercados activos", count: totalConnectedMarketsCount },
+              { id: "brokers", label: "Brokers", count: connectedServicesCount },
+              { id: "bot", label: "Activas con el bot", count: botActiveCount },
+            ] as Array<{ id: ConnectionsTab; label: string; count: number }>
+          ).map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative flex items-center gap-2 pb-1.5 text-xs font-semibold transition ${
+                  active ? "text-gold" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className={`font-mono text-[11px] ${active ? "text-gold/80" : "text-zinc-600"}`}>
+                  {tab.count}
+                </span>
+                {active && (
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-gold" />
                 )}
-              </div>
-            </div>
-          );
-        })}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Integraciones futuras del puente 24/7 */}
-      <section className="space-y-3 pt-1">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            Próximas integraciones
-          </h2>
-          <span className="text-[11px] text-zinc-600">Puente 24/7</span>
-        </div>
+      {/* 1. MERCADOS ACTIVOS */}
+      {activeTab === "markets" && (
+        <ConnectedMarketsList
+          accounts={accounts}
+          marketStatuses={marketStatuses}
+          loadingStatuses={loadingMarketStatuses}
+          searchQuery={searchQuery}
+          onConnectBroker={(brokerId) => openForm(brokerId)}
+        />
+      )}
 
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          {FUTURE_SERVICES.map((srv) => (
-            <div
-              key={srv.id}
-              className="flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.01] p-4 opacity-75 transition hover:opacity-100 hover:border-white/12"
-            >
-              <div>
-                <div className="mb-3.5 flex items-center justify-between gap-2">
-                  <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-xl border font-black text-[11px] tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
-                    style={{ color: srv.accentColor }}
-                  >
-                    {srv.iconText}
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-gold/10 px-2.5 py-0.5 text-[10px] font-semibold text-gold/80">
-                    Próximamente
-                  </span>
-                </div>
-                <h3 className="text-sm font-semibold text-zinc-200">{srv.name}</h3>
-                <p className="mt-0.5 text-[11px] text-zinc-500">{srv.category}</p>
-                <p className="mt-1.5 text-[10px] font-mono text-zinc-500">{srv.connectionMethod}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* 2. BROKERS */}
+      {activeTab === "brokers" && (
+        <div className="space-y-8">
+          <section className="space-y-3">
+            {brokerServices.length === 0 ? (
+              <p className="py-4 text-xs text-zinc-500">
+                Sin brokers que coincidan con “{searchQuery.trim()}”.
+              </p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {brokerServices.map((srv) => {
+                  const connectedList = accountsByBroker.get(srv.id) || [];
+                  const isConnected =
+                    srv.id === "tradingview" ? Boolean(tvConfig?.webhookUrl) : connectedList.length > 0;
+                  const primaryAcc = connectedList.find((a) => a.isPrimary) || connectedList[0];
 
-      {/* Lista minimalista de cuentas vinculadas (sin cuadros anidados) */}
-      {loading ? (
-        <p className="text-xs text-zinc-500">Consultando cuentas...</p>
-      ) : accounts.length > 0 ? (
-        <section className="space-y-3 pt-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Cuentas vinculadas ({accounts.length})
-          </h2>
-
-          <div className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
-            {accounts.map((acc) => {
-              const live = (acc.executionMode || "demo") === "live";
-              const isMt5 = acc.brokerId === "mt5";
-              const metaObj = (acc.meta || {}) as Record<string, any>;
-              const srv = SERVICES.find((s) => s.id === acc.brokerId);
-
-              return (
-                <div
-                  key={`broker-acc-${acc.id}`}
-                  className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        acc.status === "connected" ? "bg-emerald-400" : "bg-zinc-600"
+                  return (
+                    <div
+                      key={srv.id}
+                      className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
+                        isConnected
+                          ? "border-emerald-500/30 bg-white/[0.03]"
+                          : "border-white/[0.08] bg-white/[0.015] hover:border-white/15"
                       }`}
-                    />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-white">{acc.accountName}</span>
-                        <span className="text-[11px] text-zinc-500">{srv?.name || acc.brokerId}</span>
-                        {acc.isPrimary && (
-                          <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-gold">
-                            Principal
-                          </span>
-                        )}
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            !isAdmin || live ? "bg-emerald-500/12 text-emerald-400" : "bg-gold/15 text-gold"
-                          }`}
-                        >
-                          {!isAdmin || live ? "REAL" : "DEMO"}
-                        </span>
+                    >
+                      <div>
+                        <div className="mb-3.5 flex items-center justify-between gap-2">
+                          <div
+                            className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
+                            style={{ color: srv.accentColor }}
+                          >
+                            {srv.iconText}
+                          </div>
+
+                          {isConnected ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                              Conectada
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
+                              <span className="h-1.5 w-1.5 rounded-full bg-zinc-600" />
+                              Sin conectar
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="text-sm font-bold text-white">{srv.name}</h3>
+                        <p className="mt-0.5 text-[11px] text-zinc-500">
+                          {isConnected && srv.id !== "tradingview"
+                            ? primaryAcc?.accountName || primaryAcc?.externalRef || srv.category
+                            : srv.category}
+                        </p>
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
-                        {acc.externalRef && <span className="font-mono">Login: {acc.externalRef}</span>}
-                        {isMt5 && metaObj.server && <span>{metaObj.server}</span>}
-                        {metaObj.balance != null && (
-                          <span className="font-mono font-semibold text-emerald-400">
-                            ${metaObj.balance} {metaObj.currency || "USD"}
-                          </span>
+
+                      <div className="mt-4">
+                        {srv.id === "tradingview" ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowTvModal(true)}
+                            className="w-full rounded-xl border border-white/12 bg-white/[0.04] py-2 text-xs font-semibold text-white transition hover:border-white/25 hover:bg-white/[0.08]"
+                          >
+                            Webhooks
+                          </button>
+                        ) : isConnected ? (
+                          <button
+                            type="button"
+                            onClick={() => openForm(srv.id)}
+                            className="w-full rounded-xl border border-white/12 bg-white/[0.04] py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
+                          >
+                            Configurar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openForm(srv.id)}
+                            className="w-full rounded-xl bg-white/10 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+                          >
+                            Conectar
+                          </button>
                         )}
-                        {acc.lastError && <span className="text-red-400">{acc.lastError}</span>}
                       </div>
                     </div>
-                  </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleTest(acc.id)}
-                      disabled={testingId === acc.id}
-                      className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-40"
-                    >
-                      {testingId === acc.id ? "Probando..." : "Probar"}
-                    </button>
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        disabled={modeId === acc.id}
-                        onClick={() => void handleMode(acc.id, live ? "demo" : "live")}
-                        className={`rounded-lg border px-2.5 py-1 text-xs transition ${
-                          live
-                            ? "border-white/10 text-zinc-300 hover:border-white/25 hover:text-white"
-                            : "border-red-500/30 text-red-400 hover:bg-red-500/10"
-                        }`}
+          {filteredFutureServices.length > 0 && (
+            <section className="space-y-2.5">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                Próximas integraciones
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {filteredFutureServices.map((srv) => (
+                  <div
+                    key={srv.id}
+                    className="flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.01] p-3.5 opacity-75 transition hover:opacity-100"
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg border font-black text-[11px] tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
+                        style={{ color: srv.accentColor }}
                       >
-                        {modeId === acc.id ? "..." : live ? "A Demo" : "A Real"}
-                      </button>
-                    )}
-                    {!acc.isPrimary && (
-                      <button
-                        type="button"
-                        onClick={() => void handlePrimary(acc.id)}
-                        className="px-2 py-1 text-xs text-zinc-400 transition hover:text-white"
-                      >
-                        Principal
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(acc.id)}
-                      className="px-2 py-1 text-xs text-zinc-500 transition hover:text-red-400"
-                    >
-                      Desvincular
-                    </button>
+                        {srv.iconText}
+                      </div>
+                      <span className="text-[10px] font-semibold text-gold/80">Próximamente</span>
+                    </div>
+                    <h4 className="text-xs font-semibold text-zinc-200">{srv.name}</h4>
+                    <p className="mt-0.5 text-[11px] text-zinc-500">{srv.category}</p>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Cuentas vinculadas */}
+          {loading ? (
+            <p className="text-xs text-zinc-500">Consultando cuentas...</p>
+          ) : filteredAccounts.length > 0 ? (
+            <section className="space-y-2.5">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                Cuentas vinculadas ({filteredAccounts.length})
+              </h3>
+
+              <div className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
+                {filteredAccounts.map((acc) => {
+                  const isMt5 = acc.brokerId === "mt5";
+                  const metaObj = (acc.meta || {}) as Record<string, any>;
+                  const srv = SERVICES.find((s) => s.id === acc.brokerId);
+
+                  return (
+                    <div
+                      key={`broker-acc-${acc.id}`}
+                      className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            acc.status === "connected" ? "bg-emerald-400" : "bg-zinc-600"
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-white">{acc.accountName}</span>
+                            <span className="text-[11px] text-zinc-500">{srv?.name || acc.brokerId}</span>
+                            {acc.isPrimary && (
+                              <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-gold">
+                                Principal
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
+                            {acc.externalRef && <span className="font-mono">Login: {acc.externalRef}</span>}
+                            {isMt5 && metaObj.server && <span>{metaObj.server}</span>}
+                            {metaObj.balance != null && (
+                              <span className="font-mono font-semibold text-emerald-400">
+                                ${metaObj.balance} {metaObj.currency || "USD"}
+                              </span>
+                            )}
+                            {acc.lastError && <span className="text-red-400">{acc.lastError}</span>}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleTest(acc.id)}
+                          disabled={testingId === acc.id}
+                          className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-40"
+                        >
+                          {testingId === acc.id ? "Probando..." : "Probar"}
+                        </button>
+                        {!acc.isPrimary && (
+                          <button
+                            type="button"
+                            onClick={() => void handlePrimary(acc.id)}
+                            className="px-2 py-1 text-xs text-zinc-400 transition hover:text-white"
+                          >
+                            Principal
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(acc.id)}
+                          className="px-2 py-1 text-xs text-zinc-500 transition hover:text-red-400"
+                        >
+                          Desvincular
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      )}
+
+      {/* 3. ACTIVAS CON EL BOT */}
+      {activeTab === "bot" && (
+        <div className="space-y-6">
+          {/* Cuentas conectadas listas para el bot */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Cuentas conectadas al bot ({connectedAccounts.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab("brokers")}
+                className="text-xs font-semibold text-gold hover:underline"
+              >
+                Gestionar brokers
+              </button>
+            </div>
+
+            {connectedAccounts.length === 0 ? (
+              <p className="border-t border-white/[0.07] py-6 text-xs text-zinc-500">
+                No tienes cuentas conectadas todavía. Conecta un broker en la pestaña Brokers para activarlo con el bot.
+              </p>
+            ) : (
+              <div className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
+                {connectedAccounts.map((acc) => {
+                  const srv = SERVICES.find((s) => s.id === acc.brokerId);
+                  return (
+                    <div
+                      key={`bot-acc-${acc.id}`}
+                      className="flex items-center justify-between gap-3 py-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold text-white truncate">{acc.accountName}</span>
+                            <span className="text-[11px] text-zinc-500">{srv?.name || acc.brokerId}</span>
+                            {acc.isPrimary && (
+                              <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-gold">
+                                Principal
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-semibold text-emerald-400">Activa</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Estrategias activas en el bot */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Estrategias activas ({activeBotStrategies.length})
+              </h2>
+              <Link
+                href="/estrategias"
+                className="text-xs font-semibold text-gold hover:underline"
+              >
+                Ir a Estrategias
+              </Link>
+            </div>
+
+            {activeBotStrategies.length === 0 ? (
+              <p className="border-t border-white/[0.07] py-6 text-xs text-zinc-500">
+                No hay estrategias encendidas en el bot en este momento.
+              </p>
+            ) : (
+              <div className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
+                {activeBotStrategies.map((st) => {
+                  const cfg = (st.config || {}) as unknown as Record<string, unknown>;
+                  return (
+                    <div
+                      key={`bot-st-${st.id}`}
+                      className="flex items-center justify-between gap-3 py-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-white truncate">{st.name}</div>
+                          <div className="text-[11px] text-zinc-500 font-mono">
+                            {String(cfg.symbol || "—")} · {String(cfg.broker || "binance").toUpperCase()}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-semibold text-emerald-400">En ejecución</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {/* Modal TradingView Webhooks (bajo demanda) */}
       <FloatingModal
@@ -861,7 +1045,7 @@ export default function BrokerAccountsPanel() {
         open={showForm}
         onClose={closeForm}
         title={`Conectar ${activeModalService.name}`}
-        subtitle={`${activeModalService.category} · ${form.executionMode === "demo" ? "Modo Simulado (DEMO)" : "Modo Real (LIVE)"}`}
+        subtitle={`${activeModalService.category} · Conexión directa`}
       >
         <form onSubmit={handleCreate} className="space-y-5">
           {/* Header Visual de la Plataforma Específica */}
@@ -889,12 +1073,13 @@ export default function BrokerAccountsPanel() {
                     setForm((f) => ({
                       ...f,
                       brokerId: s.id,
+                      accountType: s.id === "mt5" ? "live" : "spot",
                       accountName:
                         s.id === "mt5"
-                          ? f.executionMode === "demo" ? "MT5 Simulado" : "Mi Cuenta Real MT5"
+                          ? "Mi Cuenta MT5"
                           : s.id === "binance"
-                            ? f.executionMode === "demo" ? "Binance Simulado" : "Binance Spot"
-                            : f.executionMode === "demo" ? "Bybit Simulado" : "Bybit Spot",
+                            ? "Binance Spot"
+                            : "Bybit Spot",
                     }));
                   }}
                   className="text-[11px] text-zinc-400 hover:text-white px-2 py-1 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 transition"
@@ -905,62 +1090,6 @@ export default function BrokerAccountsPanel() {
               ))}
             </div>
           </div>
-
-          {/* Selector de Modo: DEMO vs REAL (solo Admin) */}
-          {isAdmin && (
-          <div>
-            <div className="grid grid-cols-2 gap-2 rounded-xl bg-zinc-900/90 p-1 border border-zinc-800">
-              <button
-                type="button"
-                onClick={() =>
-                  setForm((f) => ({
-                    ...f,
-                    executionMode: "demo",
-                    accountType: f.brokerId === "mt5" ? "demo" : f.accountType,
-                    accountName:
-                      f.brokerId === "mt5"
-                        ? "MT5 Simulado"
-                        : f.brokerId === "binance"
-                          ? "Binance Simulado"
-                          : "Bybit Simulado",
-                  }))
-                }
-                className={`rounded-lg py-2 text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                  form.executionMode === "demo"
-                    ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                <ModuleGlyph id="gamepad" className="h-3.5 w-3.5" />
-                <span>Modo DEMO (Simulado)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setForm((f) => ({
-                    ...f,
-                    executionMode: "live",
-                    accountType: f.brokerId === "mt5" ? "live" : f.accountType,
-                    accountName:
-                      f.brokerId === "mt5"
-                        ? "Mi Cuenta Real MT5"
-                        : f.brokerId === "binance"
-                          ? "Binance Spot"
-                          : "Bybit Spot",
-                  }))
-                }
-                className={`rounded-lg py-2 text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                  form.executionMode === "live"
-                    ? "bg-red-600 text-white shadow-md shadow-red-950/40"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                <ModuleGlyph id="briefcase" className="h-3.5 w-3.5" />
-                <span>Cuenta REAL (En vivo)</span>
-              </button>
-            </div>
-          </div>
-          )}
 
           {/* Nombre identificador de la cuenta */}
           <div>
@@ -977,19 +1106,8 @@ export default function BrokerAccountsPanel() {
             />
           </div>
 
-          {/* Campos específicos para el modo DEMO */}
-          {form.executionMode === "demo" ? (
-            <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 space-y-2">
-              <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
-                <ModuleGlyph id="check" className="h-3.5 w-3.5" />
-                <span>Simulación 100% Sin Riesgo con Cotizaciones en Vivo</span>
-              </div>
-              <p className="text-xs text-zinc-300 leading-relaxed">
-                Operarás con precios reales de mercado de <strong>{activeModalService.name}</strong> sin arriesgar capital ni ingresar claves privadas o contraseñas.
-              </p>
-            </div>
-          ) : form.brokerId === "mt5" ? (
-            /* Campos MT5 REAL */
+          {form.brokerId === "mt5" ? (
+            /* Campos MT5 */
             <div className="space-y-3.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-white">Credenciales MetaTrader 5</span>
@@ -1003,7 +1121,7 @@ export default function BrokerAccountsPanel() {
                   value={form.mtServer}
                   onChange={(e) => setForm((f) => ({ ...f, mtServer: e.target.value }))}
                   placeholder="Ej. Exness-Real o ICMarketsSC-Live"
-                  required={form.executionMode === "live"}
+                  required
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs text-white outline-none focus:border-gold"
                 />
                 {/* Popular servers suggestions chips */}
@@ -1122,11 +1240,7 @@ export default function BrokerAccountsPanel() {
               disabled={saving}
               className="rounded-xl bg-gold px-6 py-2.5 text-xs font-bold text-black hover:bg-gold/90 transition shadow-lg shadow-gold/20 disabled:opacity-40"
             >
-              {saving
-                ? "Conectando..."
-                : form.executionMode === "demo"
-                  ? `Activar ${activeModalService.name} Demo`
-                  : `Vincular y Conectar ${activeModalService.name}`}
+              {saving ? "Conectando..." : `Vincular y Conectar ${activeModalService.name}`}
             </button>
           </div>
         </form>

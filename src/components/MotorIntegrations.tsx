@@ -86,7 +86,7 @@ export default function MotorIntegrations() {
             <div className="min-w-0">
               <h3 className="font-medium text-white/90">Jupiter (Solana)</h3>
               <p className="text-xs text-white/35">
-                Rutas de swap. Key en portal.jup.ag. Demo = Devnet simulado. Live = firma Phantom en Mainnet.
+                Rutas de swap. Key en portal.jup.ag. Firma on-chain en Solana Mainnet.
               </p>
             </div>
           </div>
