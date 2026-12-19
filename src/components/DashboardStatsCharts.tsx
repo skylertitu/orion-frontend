@@ -158,7 +158,7 @@ export default function DashboardStatsCharts({
   const lossArc = closedCount > 0 ? ((100 - winRate) / 100) * circumference : 0;
 
   const accentStroke =
-    !curveGeo.hasReal ? "#d4a843" : netPct >= 0 ? "#10b981" : "#ef4444";
+    !curveGeo.hasReal ? "#14b8a6" : netPct >= 0 ? "#10b981" : "#ef4444";
 
   const activePoint =
     hoverIdx != null && curveGeo.coords[hoverIdx]
@@ -285,7 +285,7 @@ export default function DashboardStatsCharts({
                     y2={tick.y}
                     stroke={
                       tick.val === 0
-                        ? "rgba(212,168,67,0.32)"
+                        ? "rgba(20,184,166,0.32)"
                         : "rgba(255,255,255,0.06)"
                     }
                     strokeDasharray={tick.val === 0 ? "4 4" : undefined}
@@ -295,7 +295,7 @@ export default function DashboardStatsCharts({
                     x={curveGeo.padL - 8}
                     y={tick.y + 3}
                     textAnchor="end"
-                    fill={tick.val === 0 ? "#d4a843" : "#52525b"}
+                    fill={tick.val === 0 ? "#14b8a6" : "#52525b"}
                     fontSize="9.5"
                     fontFamily="monospace"
                   >
@@ -334,7 +334,7 @@ export default function DashboardStatsCharts({
                         y1={curveGeo.padT}
                         x2={pt.x}
                         y2={curveGeo.H - curveGeo.padB}
-                        stroke="rgba(212,168,67,0.35)"
+                        stroke="rgba(20,184,166,0.35)"
                         strokeDasharray="3 3"
                         strokeWidth="1"
                       />
@@ -390,7 +390,7 @@ export default function DashboardStatsCharts({
                 y1={barsGeo.midY}
                 x2={barsGeo.W - barsGeo.padR}
                 y2={barsGeo.midY}
-                stroke="rgba(212,168,67,0.32)"
+                stroke="rgba(20,184,166,0.32)"
                 strokeDasharray="4 4"
                 strokeWidth="1"
               />
@@ -408,7 +408,7 @@ export default function DashboardStatsCharts({
                 x={barsGeo.padL - 8}
                 y={barsGeo.midY + 3}
                 textAnchor="end"
-                fill="#d4a843"
+                fill="#14b8a6"
                 fontSize="9.5"
                 fontFamily="monospace"
               >

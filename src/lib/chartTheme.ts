@@ -1,17 +1,17 @@
 import { ColorType, type DeepPartial, type ChartOptions } from "lightweight-charts";
 
-/** Paleta Orion: negro, gris y oro metálico. Sin verde flúor. */
+/** Paleta Orion: negro obsidiana, grafito y turquesa eléctrico. */
 export const MT_CHART_THEME = {
   background: "#0a0a0a",
   text: "#a1a1aa",
   grid: "#1c1c1c",
   border: "#27272a",
   crosshair: "#71717a",
-  up: "#d4af37",
+  up: "#14b8a6",
   down: "#6b6b6b",
-  volumeUp: "rgba(212, 175, 55, 0.35)",
+  volumeUp: "rgba(20, 184, 166, 0.35)",
   volumeDown: "rgba(107, 107, 107, 0.35)",
-  accent: "#d4af37",
+  accent: "#14b8a6",
 } as const;
 
 export function mtChartOptions(width: number, height: number): DeepPartial<ChartOptions> {

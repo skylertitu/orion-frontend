@@ -58,7 +58,7 @@ export default function StarfieldBackground() {
         const tintRoll = Math.random();
         const color =
           tintRoll > 0.85
-            ? "245, 208, 97" // suave dorado
+            ? "45, 212, 191" // suave turquesa
             : tintRoll > 0.65
               ? "191, 219, 254" // blanco azulado estelar
               : "255, 255, 255"; // blanco puro
@@ -139,7 +139,7 @@ export default function StarfieldBackground() {
         height * 0.48,
         Math.max(width, height) * 0.55
       );
-      nebula.addColorStop(0, "rgba(212, 175, 55, 0.06)");
+      nebula.addColorStop(0, "rgba(20, 184, 166, 0.07)");
       nebula.addColorStop(0.42, "rgba(18, 24, 42, 0.14)");
       nebula.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = nebula;
@@ -185,7 +185,7 @@ export default function StarfieldBackground() {
             ctx.lineTo(p2.x, p2.y);
             ctx.strokeStyle =
               p1.isGold || p2.isGold
-                ? `rgba(240, 196, 60, ${lineAlpha.toFixed(3)})`
+                ? `rgba(45, 212, 191, ${lineAlpha.toFixed(3)})`
                 : `rgba(226, 232, 240, ${(lineAlpha * 0.85).toFixed(3)})`;
             ctx.lineWidth = 0.65;
             ctx.stroke();
@@ -224,7 +224,7 @@ export default function StarfieldBackground() {
           0.1,
           Math.min(0.38, p.alpha + Math.sin(p.pulsePhase) * 0.06)
         );
-        const rgb = p.isGold ? "212, 175, 55" : "210, 218, 230";
+        const rgb = p.isGold ? "20, 184, 166" : "210, 218, 230";
 
         // Halo muy tenue, sin resplandor fuerte
         const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.glow);

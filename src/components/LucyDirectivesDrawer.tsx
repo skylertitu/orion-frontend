@@ -401,7 +401,7 @@ export default function LucyDirectivesDrawer({ open, onClose }: LucyDirectivesDr
             type="button"
             disabled={saving || !config}
             onClick={() => void handleSave()}
-            className="rounded-xl bg-gold px-4 py-2 text-xs font-bold text-black shadow-[0_0_20px_rgba(212,168,67,0.3)] transition hover:bg-gold-light disabled:opacity-40"
+            className="rounded-xl bg-gold px-4 py-2 text-xs font-bold text-black shadow-[0_0_20px_rgba(20,184,166,0.3)] transition hover:bg-gold-light disabled:opacity-40"
           >
             {saving ? "Guardando..." : "Guardar directrices"}
           </button>

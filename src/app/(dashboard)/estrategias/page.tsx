@@ -11,6 +11,7 @@ import {
   type StrategyRecord,
 } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { confirmAction } from "@/lib/confirm";
 
 export default function EstrategiasPage() {
   const [items, setItems] = useState<StrategyRecord[]>([]);
@@ -102,7 +103,14 @@ export default function EstrategiasPage() {
   }
 
   async function handleDelete(item: StrategyRecord) {
-    if (!window.confirm(`¿Eliminar “${item.name}”?`)) return;
+    const ok = await confirmAction({
+      title: "Eliminar estrategia",
+      message: `¿Seguro que deseas eliminar “${item.name}”?`,
+      confirmLabel: "Eliminar",
+      cancelLabel: "Cancelar",
+      tone: "danger",
+    });
+    if (!ok) return;
     const res = await api.strategies.remove(item.id);
     if (res.success) {
       setItems((prev) => prev.filter((s) => s.id !== item.id));

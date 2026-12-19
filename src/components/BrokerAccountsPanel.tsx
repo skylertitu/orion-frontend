@@ -7,6 +7,7 @@ import { fetchMarketStatus, type PairMarketStatus } from "@/lib/binance";
 import { COMMODITY_MARKETS, CRYPTO_MARKETS, FOREX_MARKETS, INDEX_MARKETS } from "@/lib/markets";
 import { getUser } from "@/lib/auth";
 import { toast } from "@/lib/toast";
+import { confirmAction } from "@/lib/confirm";
 import FloatingModal from "@/components/FloatingModal";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
 import ConnectedMarketsList from "@/components/ConnectedMarketsList";
@@ -340,7 +341,15 @@ export default function BrokerAccountsPanel() {
 
   async function handleDelete(accountId: number) {
     const current = getUser();
-    if (!current || !confirm("¿Desvincular esta cuenta? Se eliminará de tus conexiones.")) return;
+    if (!current) return;
+    const ok = await confirmAction({
+      title: "Desvincular cuenta",
+      message: "¿Desvincular esta cuenta? Se eliminará de tus conexiones.",
+      confirmLabel: "Desvincular",
+      cancelLabel: "Cancelar",
+      tone: "danger",
+    });
+    if (!ok) return;
     const res = await api.brokerAccounts.delete(current.id, accountId);
     if (res.success) {
       toast.success("Cuenta desvinculada");
@@ -429,7 +438,14 @@ export default function BrokerAccountsPanel() {
   }
 
   async function handleRegenerateToken() {
-    if (!confirm("¿Regenerar tu token de TradingView? Deberás actualizar la URL en tus alertas creadas.")) return;
+    const ok = await confirmAction({
+      title: "Regenerar token",
+      message: "¿Regenerar tu token de TradingView? Deberás actualizar la URL en tus alertas creadas.",
+      confirmLabel: "Regenerar",
+      cancelLabel: "Cancelar",
+      tone: "default",
+    });
+    if (!ok) return;
     const res = await api.tradingview.regenerate();
     if (res.success && res.data) {
       setTvConfig((prev) => prev ? { ...prev, token: res.data!.token, webhookUrl: res.data!.webhookUrl } : null);
@@ -454,12 +470,12 @@ export default function BrokerAccountsPanel() {
   }, [form.brokerId]);
 
   const connectedServicesCount = useMemo(() => {
-    return SERVICES.filter((srv) =>
-      srv.id === "tradingview"
-        ? Boolean(tvConfig?.webhookUrl)
-        : (accountsByBroker.get(srv.id)?.length || 0) > 0
+    return SERVICES.filter(
+      (srv) =>
+        srv.id !== "tradingview" &&
+        (accountsByBroker.get(srv.id) || []).some((a) => a.status === "connected")
     ).length;
-  }, [accountsByBroker, tvConfig]);
+  }, [accountsByBroker]);
 
   const activeCryptoMarketsCount = useMemo(() => {
     if (marketStatuses.length === 0) return CRYPTO_MARKETS.length;
@@ -467,7 +483,7 @@ export default function BrokerAccountsPanel() {
   }, [marketStatuses]);
 
   const hasMt5Connected = useMemo(
-    () => accounts.some((a) => a.brokerId === "mt5"),
+    () => accounts.some((a) => a.brokerId === "mt5" && a.status === "connected"),
     [accounts]
   );
 
@@ -526,8 +542,10 @@ export default function BrokerAccountsPanel() {
   );
 
   const botActiveCount = useMemo(
-    () => activeBotStrategies.length + accounts.filter((a) => a.status === "connected").length,
-    [activeBotStrategies, accounts]
+    () =>
+      strategies.filter((s) => s.isActive).length +
+      accounts.filter((a) => a.status === "connected").length,
+    [strategies, accounts]
   );
 
   return (
@@ -629,10 +647,16 @@ export default function BrokerAccountsPanel() {
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {brokerServices.map((srv) => {
-                  const connectedList = accountsByBroker.get(srv.id) || [];
-                  const isConnected =
-                    srv.id === "tradingview" ? Boolean(tvConfig?.webhookUrl) : connectedList.length > 0;
-                  const primaryAcc = connectedList.find((a) => a.isPrimary) || connectedList[0];
+                  const brokerList = accountsByBroker.get(srv.id) || [];
+                  const connectedAcc =
+                    brokerList.find((a) => a.isPrimary && a.status === "connected") ||
+                    brokerList.find((a) => a.status === "connected");
+                  const hasAccountRecord = brokerList.length > 0;
+                  const isTradingView = srv.id === "tradingview";
+                  const tvReady = isTradingView && Boolean(tvConfig?.webhookUrl);
+                  const isConnected = !isTradingView && Boolean(connectedAcc);
+                  const isPendingOrError = !isTradingView && hasAccountRecord && !isConnected;
+                  const primaryAcc = connectedAcc || brokerList[0];
 
                   return (
                     <div
@@ -640,7 +664,9 @@ export default function BrokerAccountsPanel() {
                       className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
                         isConnected
                           ? "border-emerald-500/30 bg-white/[0.03]"
-                          : "border-white/[0.08] bg-white/[0.015] hover:border-white/15"
+                          : isPendingOrError
+                            ? "border-amber-500/30 bg-amber-500/[0.02]"
+                            : "border-white/[0.08] bg-white/[0.015] hover:border-white/15"
                       }`}
                     >
                       <div>
@@ -652,10 +678,30 @@ export default function BrokerAccountsPanel() {
                             {srv.iconText}
                           </div>
 
-                          {isConnected ? (
+                          {isTradingView ? (
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                tvReady
+                                  ? "bg-gold/12 text-gold"
+                                  : "bg-white/[0.05] text-zinc-400"
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  tvReady ? "bg-gold" : "bg-zinc-600"
+                                }`}
+                              />
+                              {tvReady ? "Webhook listo" : "Sin configurar"}
+                            </span>
+                          ) : isConnected ? (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                               Conectada
+                            </span>
+                          ) : isPendingOrError ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-amber-400">
+                              <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                              Requiere revisión
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
@@ -667,20 +713,22 @@ export default function BrokerAccountsPanel() {
 
                         <h3 className="text-sm font-bold text-white">{srv.name}</h3>
                         <p className="mt-0.5 text-[11px] text-zinc-500">
-                          {isConnected && srv.id !== "tradingview"
+                          {isConnected
                             ? primaryAcc?.accountName || primaryAcc?.externalRef || srv.category
-                            : srv.category}
+                            : isPendingOrError
+                              ? primaryAcc?.lastError || "Guardada, sin enlace activo"
+                              : srv.category}
                         </p>
                       </div>
 
                       <div className="mt-4">
-                        {srv.id === "tradingview" ? (
+                        {isTradingView ? (
                           <button
                             type="button"
                             onClick={() => setShowTvModal(true)}
                             className="w-full rounded-xl border border-white/12 bg-white/[0.04] py-2 text-xs font-semibold text-white transition hover:border-white/25 hover:bg-white/[0.08]"
                           >
-                            Webhooks
+                            Ver webhook
                           </button>
                         ) : isConnected ? (
                           <button
@@ -689,6 +737,15 @@ export default function BrokerAccountsPanel() {
                             className="w-full rounded-xl border border-white/12 bg-white/[0.04] py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
                           >
                             Configurar
+                          </button>
+                        ) : isPendingOrError ? (
+                          <button
+                            type="button"
+                            onClick={() => primaryAcc && void handleTest(primaryAcc.id)}
+                            disabled={!primaryAcc || testingId === primaryAcc.id}
+                            className="w-full rounded-xl border border-amber-500/35 bg-amber-500/10 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-40"
+                          >
+                            {primaryAcc && testingId === primaryAcc.id ? "Verificando..." : "Reintentar conexión"}
                           </button>
                         ) : (
                           <button
@@ -929,6 +986,12 @@ export default function BrokerAccountsPanel() {
           <p className="text-xs text-zinc-500">Cargando credenciales...</p>
         ) : (
           <div className="space-y-4">
+            {/localhost|127\.0\.0\.1/i.test(tvConfig.webhookUrl) && (
+              <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2.5 text-[11px] leading-relaxed text-amber-200/90">
+                Modo local detectado (<span className="font-mono">localhost</span>): TradingView solo puede enviar alertas a una URL pública con HTTPS. Cuando publiques el backend o uses un túnel HTTPS, pega esa URL en tu alerta de TradingView.
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-zinc-400">Webhook URL</label>
               <div className="flex items-center gap-2">
@@ -1165,7 +1228,7 @@ export default function BrokerAccountsPanel() {
               <ul className="space-y-1 text-[11px] text-zinc-400">
                 <li>1. Abre la aplicación <strong className="text-zinc-200">MetaTrader 5</strong> en tu PC e inicia sesión en tu broker.</li>
                 <li>2. Enciende el botón <strong className="text-emerald-400">Algo Trading</strong> (verde) en la barra superior de MT5.</li>
-                <li>3. Pulsa el botón dorado abajo: Orion se enlaza directo sin guardar tu contraseña.</li>
+                <li>3. Pulsa el botón turquesa abajo: Orion se enlaza directo sin guardar tu contraseña.</li>
               </ul>
 
               <div className="border-t border-white/[0.07] pt-2.5">

@@ -889,7 +889,7 @@ export default function StrategyBlockBuilder({
           <button
             type="submit"
             disabled={saving || entryRules.length === 0}
-            className="rounded-xl bg-gold px-4 py-1.5 text-xs font-bold text-black shadow-[0_0_20px_rgba(212,168,67,0.3)] transition hover:bg-gold-light disabled:opacity-40"
+            className="rounded-xl bg-gold px-4 py-1.5 text-xs font-bold text-black shadow-[0_0_20px_rgba(20,184,166,0.3)] transition hover:bg-gold-light disabled:opacity-40"
           >
             {saving ? "Guardando..." : editingId ? "Actualizar" : "Guardar"}
           </button>
@@ -973,7 +973,7 @@ export default function StrategyBlockBuilder({
                 ? "rgba(248,113,113,0.6)"
                 : toNode.tone === "sky"
                   ? "rgba(56,189,248,0.6)"
-                  : "rgba(212,168,67,0.6)";
+                  : "rgba(20,184,166,0.6)";
 
           return (
             <path
@@ -1001,7 +1001,7 @@ export default function StrategyBlockBuilder({
         const toneStyles = {
           gold: {
             ring: isSelected
-              ? "border-gold bg-[#14120b] shadow-[0_0_26px_rgba(212,168,67,0.28)]"
+              ? "border-gold bg-[#081616] shadow-[0_0_26px_rgba(20,184,166,0.28)]"
               : "border-gold/35 bg-[#0c0d12]/95 hover:border-gold/75",
             dot: "bg-gold",
             badge: "text-gold",

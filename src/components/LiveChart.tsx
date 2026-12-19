@@ -367,7 +367,7 @@ export default function LiveChart({
       visible: chartStyleRef.current === 'candles',
     });
     const line = chart.addSeries(LineSeries, {
-      color: '#d4a843',
+      color: '#14b8a6',
       lineWidth: 2,
       lastValueVisible: true,
       priceLineVisible: true,
@@ -1078,7 +1078,7 @@ export default function LiveChart({
         </div>
         )}
         {fill && scriptChips.length > 0 && (
-          <div className="pointer-events-auto absolute right-3 top-2 z-20 flex max-w-[58%] flex-wrap justify-end gap-1">
+          <div className="pointer-events-auto absolute right-[76px] top-2 z-20 flex max-w-[56%] flex-wrap justify-end gap-1">
             {scriptChips}
           </div>
         )}
@@ -1128,7 +1128,7 @@ export default function LiveChart({
   );
 
   return (
-    <div className={`overflow-hidden bg-[#0d0d0d] ${fill ? "flex h-full min-h-0" : "rounded-2xl border border-zinc-800/80 shadow-[0_0_40px_rgba(212,168,67,0.04)]"}`}>
+    <div className={`overflow-hidden bg-[#0d0d0d] ${fill ? "flex h-full min-h-0" : "rounded-2xl border border-zinc-800/80 shadow-[0_0_40px_rgba(20,184,166,0.04)]"}`}>
       {fill && (
         <aside className="flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto scrollbar-none border-r border-zinc-800 bg-[#0a0a0a] py-2">
           {tools}
@@ -1185,7 +1185,7 @@ function IconBtn({
       onClick={onClick}
       className={`flex h-8 w-8 items-center justify-center rounded-md transition ${
         active
-          ? "bg-gold text-black shadow-[0_0_0_1px_rgba(212,175,55,0.35)]"
+          ? "bg-gold text-black shadow-[0_0_0_1px_rgba(20,184,166,0.35)]"
           : "text-zinc-400 hover:bg-white/[0.06] hover:text-white"
       }`}
     >

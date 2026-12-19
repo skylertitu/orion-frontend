@@ -41,7 +41,7 @@ export default function ForgotPasswordPage() {
       <StarfieldBackground />
       <div className="relative z-10 flex w-full max-w-[360px] flex-col items-center gap-7">
         <Link href="/" className="flex flex-col items-center gap-2 text-center">
-          <OrionMark className="h-24 w-24 drop-shadow-[0_0_18px_rgba(212,175,55,0.28)]" />
+          <OrionMark className="h-24 w-24 drop-shadow-[0_0_18px_rgba(20,184,166,0.28)]" />
           <span className="text-xl font-black tracking-[0.28em] text-gold">ORION</span>
         </Link>
 

@@ -53,17 +53,18 @@ export default function ConnectedMarketsList({
   );
 
   const hasBinanceAccount = useMemo(
-    () => accounts.some((a) => a.brokerId === "binance"),
+    () => accounts.some((a) => a.brokerId === "binance" && a.status === "connected"),
     [accounts]
   );
   const hasBybitAccount = useMemo(
-    () => accounts.some((a) => a.brokerId === "bybit"),
+    () => accounts.some((a) => a.brokerId === "bybit" && a.status === "connected"),
     [accounts]
   );
   const hasMt5Account = useMemo(
-    () => accounts.some((a) => a.brokerId === "mt5"),
+    () => accounts.some((a) => a.brokerId === "mt5" && a.status === "connected"),
     [accounts]
   );
+  const hasCryptoBrokerConnected = hasBinanceAccount || hasBybitAccount;
 
   const resolved = useMemo<ResolvedMarket[]>(() => {
     return ALL_ORION_MARKETS.map((market) => {
@@ -83,7 +84,7 @@ export default function ConnectedMarketsList({
           connected: tradingOk,
           pausedReason: tradingOk ? undefined : st?.reason || "Pausado en exchange",
           activeBrokers,
-          feedLabel: hasBinanceAccount || hasBybitAccount ? "Cuenta + Feed en vivo" : "Feed en vivo",
+          feedLabel: hasCryptoBrokerConnected ? "Ejecución real activa" : "Solo datos en vivo",
         };
       }
 
@@ -158,7 +159,9 @@ export default function ConnectedMarketsList({
             )}
           </div>
           <p className="mt-1 text-[11px] text-zinc-500">
-            Activos con señal y ejecución habilitada según tus brokers conectados.
+            {hasCryptoBrokerConnected || hasMt5Account
+              ? "Mercados con datos en vivo y ejecución real habilitada en tus brokers conectados."
+              : "Datos y gráficas en vivo desde Binance. Conecta una cuenta en Brokers para ejecutar órdenes reales."}
           </p>
         </div>
 

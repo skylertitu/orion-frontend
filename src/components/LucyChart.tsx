@@ -52,8 +52,8 @@ export default function LucyChart({
       },
       crosshair: {
         mode: 1,
-        vertLine: { color: "#d4a843", width: 1, style: 2 },
-        horzLine: { color: "#d4a843", width: 1, style: 2 },
+        vertLine: { color: "#14b8a6", width: 1, style: 2 },
+        horzLine: { color: "#14b8a6", width: 1, style: 2 },
       },
       rightPriceScale: { borderColor: "#27272a", scaleMargins: { top: 0.1, bottom: 0.25 } },
       timeScale: { borderColor: "#27272a", timeVisible: true, secondsVisible: false },
@@ -133,7 +133,7 @@ export default function LucyChart({
       const slow = calculateEMA(closes, indicators.ema.slow);
 
       const fastSeries = chartRef.current.addSeries(LineSeries, {
-        color: "#d4a843",
+        color: "#14b8a6",
         lineWidth: 2,
         title: `EMA ${indicators.ema.fast}`,
       });

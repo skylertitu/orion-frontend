@@ -358,7 +358,7 @@ export default function LucyChat() {
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage:
-            "radial-gradient(ellipse 65% 45% at 55% 0%, rgba(212,168,67,0.11), transparent 65%), radial-gradient(ellipse 40% 35% at 85% 85%, rgba(56,189,248,0.05), transparent 70%)",
+            "radial-gradient(ellipse 65% 45% at 55% 0%, rgba(20,184,166,0.11), transparent 65%), radial-gradient(ellipse 40% 35% at 85% 85%, rgba(56,189,248,0.05), transparent 70%)",
         }}
       />
       <div
@@ -382,7 +382,7 @@ export default function LucyChat() {
           <>
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.07] px-4">
               <div className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_8px_rgba(212,168,67,0.9)]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_8px_rgba(20,184,166,0.9)]" />
                 <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
                   Sesiones
                 </span>
@@ -458,7 +458,7 @@ export default function LucyChat() {
             </button>
 
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold shadow-[0_0_16px_rgba(212,168,67,0.3)]">
+              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold shadow-[0_0_16px_rgba(20,184,166,0.3)]">
                 <ModuleGlyph id="lucy" className="h-3.5 w-3.5" />
                 <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#060609]" />
               </div>
@@ -526,13 +526,13 @@ export default function LucyChat() {
                   className="absolute inset-0 rounded-full border border-gold/30"
                   style={{ animation: "spin 18s linear infinite" }}
                 >
-                  <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-gold shadow-[0_0_10px_rgba(212,168,67,0.95)]" />
+                  <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-gold shadow-[0_0_10px_rgba(20,184,166,0.95)]" />
                 </div>
                 <div
                   className="absolute inset-2.5 rounded-full border border-dashed border-white/15"
                   style={{ animation: "spin 28s linear infinite reverse" }}
                 />
-                <div className="relative flex h-12 w-12 items-center justify-center rounded-full border border-gold/50 bg-gradient-to-b from-gold/25 to-black/90 text-gold shadow-[0_0_30px_rgba(212,168,67,0.35)]">
+                <div className="relative flex h-12 w-12 items-center justify-center rounded-full border border-gold/50 bg-gradient-to-b from-gold/25 to-black/90 text-gold shadow-[0_0_30px_rgba(20,184,166,0.35)]">
                   <ModuleGlyph id="lucy" className="h-6 w-6" />
                 </div>
               </div>
@@ -590,7 +590,7 @@ export default function LucyChat() {
                 }
                 return (
                   <div key={m.id} className="flex items-start gap-3.5">
-                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gold/35 bg-gold/10 text-gold shadow-[0_0_14px_rgba(212,168,67,0.2)]">
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gold/35 bg-gold/10 text-gold shadow-[0_0_14px_rgba(20,184,166,0.2)]">
                       <ModuleGlyph id="lucy" className="h-3.5 w-3.5" />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
@@ -671,7 +671,7 @@ export default function LucyChat() {
         <div className="shrink-0 px-4 pb-14 pt-2 sm:px-8">
           <form
             onSubmit={onSubmit}
-            className="mx-auto flex max-w-3xl items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[#0d0e14]/90 px-4 py-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl transition focus-within:border-gold/50 focus-within:shadow-[0_0_32px_rgba(212,168,67,0.14)]"
+            className="mx-auto flex max-w-3xl items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[#0d0e14]/90 px-4 py-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl transition focus-within:border-gold/50 focus-within:shadow-[0_0_32px_rgba(20,184,166,0.14)]"
           >
             <span className="flex h-7 w-7 shrink-0 items-center justify-center text-gold/70">
               <ModuleGlyph id="lucy" className="h-4 w-4" />
@@ -690,7 +690,7 @@ export default function LucyChat() {
               type="submit"
               disabled={loading || !input.trim()}
               aria-label="Enviar mensaje"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gold text-black shadow-[0_0_18px_rgba(212,168,67,0.35)] transition hover:bg-gold-light disabled:opacity-30 disabled:shadow-none"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gold text-black shadow-[0_0_18px_rgba(20,184,166,0.35)] transition hover:bg-gold-light disabled:opacity-30 disabled:shadow-none"
             >
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6 6 6-6 6" />

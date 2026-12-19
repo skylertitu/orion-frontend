@@ -175,7 +175,7 @@ export function applyScriptIndicators(
       const line = chart.addSeries(
         LineSeries,
         {
-          color: plot.color || "#d4a843",
+          color: plot.color || "#14b8a6",
           lineWidth,
           title: plot.title,
           lastValueVisible: true,

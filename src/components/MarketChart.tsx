@@ -45,8 +45,8 @@ export default function MarketChart({ data, height = 480, symbol }: MarketChartP
       },
       crosshair: {
         mode: 1,
-        vertLine: { color: "#d4a843", width: 1, style: 2 },
-        horzLine: { color: "#d4a843", width: 1, style: 2 },
+        vertLine: { color: "#14b8a6", width: 1, style: 2 },
+        horzLine: { color: "#14b8a6", width: 1, style: 2 },
       },
       rightPriceScale: {
         borderColor: "#27272a",

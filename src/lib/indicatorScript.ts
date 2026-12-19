@@ -101,7 +101,7 @@ for (const r of ta.sessionLevels("1800-0201", tz, "0300-0401")) {
 
 export const BLANK_SCRIPT = `// Indicador Orion — JavaScript
 indicator("Mi indicador", { overlay: true })
-plot(ta.ema(close, 21), { title: "EMA 21", color: "#d4a843" })
+plot(ta.ema(close, 21), { title: "EMA 21", color: "#14b8a6" })
 `;
 
 export const DEFAULT_SCRIPTS: IndicatorScript[] = [
@@ -118,7 +118,7 @@ export const DEFAULT_SCRIPTS: IndicatorScript[] = [
     enabled: true,
     category: "trend",
     source: `indicator("EMA", { overlay: true })
-plot(ta.ema(close, 20), { title: "EMA 20", color: "#d4a843" })
+plot(ta.ema(close, 20), { title: "EMA 20", color: "#14b8a6" })
 plot(ta.ema(close, 50), { title: "EMA 50", color: "#818cf8" })
 `,
   },
@@ -395,7 +395,7 @@ export function runIndicatorScript(script: IndicatorScript, bars: IndicatorBar[]
       const isHist = opts?.style === "histogram";
       plots.push({
         title: opts?.title || "Plot",
-        color: opts?.color || (isHist ? "" : "#d4a843"),
+        color: opts?.color || (isHist ? "" : "#14b8a6"),
         values: asSeries(series, n),
         style: isHist ? "histogram" : "line",
         lineWidth: opts?.linewidth || 2,
@@ -434,7 +434,7 @@ export function runIndicatorScript(script: IndicatorScript, bars: IndicatorBar[]
         time1,
         time2,
         price,
-        color: opts?.color || "#d4a843",
+        color: opts?.color || "#14b8a6",
         lineWidth: opts?.linewidth || 2,
         dashed: Boolean(opts?.dashed),
         title: opts?.title,
@@ -449,7 +449,7 @@ export function runIndicatorScript(script: IndicatorScript, bars: IndicatorBar[]
     volume,
     time,
     color: {
-      gold: "#d4a843",
+      gold: "#14b8a6",
       green: "#089981",
       red: "#f23645",
       blue: "#60a5fa",

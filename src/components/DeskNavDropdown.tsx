@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { clearSession, displayName, getUser } from "@/lib/auth";
+import { confirmAction } from "@/lib/confirm";
 import { api } from "@/lib/api";
 import { canAccessPath, deskMenuHrefs } from "@/lib/plans";
 
@@ -50,10 +51,21 @@ export default function DeskNavDropdown() {
   }, [open]);
 
   async function logout() {
-    if (!window.confirm("¿Seguro que deseas salir de la sesión?")) return;
-    await api.auth.logout();
-    clearSession();
-    router.replace("/");
+    setOpen(false);
+    const ok = await confirmAction({
+      title: "Cerrar sesión",
+      message: "¿Seguro que deseas salir de tu sesión en Orion?",
+      confirmLabel: "Salir",
+      cancelLabel: "Cancelar",
+      tone: "danger",
+    });
+    if (!ok) return;
+    try {
+      await api.auth.logout().catch(() => undefined);
+    } finally {
+      clearSession();
+      router.replace("/");
+    }
   }
 
   return (

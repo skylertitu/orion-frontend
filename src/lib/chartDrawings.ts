@@ -36,7 +36,7 @@ export type ChartDrawing = {
 };
 
 export const DRAWING_COLORS = [
-  { id: "gold", label: "Dorado", value: "#d4af37" },
+  { id: "turquoise", label: "Turquesa", value: "#14b8a6" },
   { id: "emerald", label: "Verde", value: "#10b981" },
   { id: "red", label: "Rojo", value: "#ef4444" },
   { id: "sky", label: "Azul", value: "#38bdf8" },
@@ -58,9 +58,9 @@ const STORAGE_KEY = "orion_chart_drawings_v1";
 const FIB_LEVELS = [
   { level: 0, color: "#71717a" },
   { level: 0.236, color: "#a1a1aa" },
-  { level: 0.382, color: "#d4af37" },
-  { level: 0.5, color: "#e4c45a" },
-  { level: 0.618, color: "#f59e0b" },
+  { level: 0.382, color: "#14b8a6" },
+  { level: 0.5, color: "#2dd4bf" },
+  { level: 0.618, color: "#06b6d4" },
   { level: 0.786, color: "#a1a1aa" },
   { level: 1, color: "#71717a" },
 ];
@@ -425,7 +425,7 @@ class DrawingRenderer {
           const y382 = series.priceToCoordinate(topPrice - range * 0.382);
           const y618 = series.priceToCoordinate(topPrice - range * 0.618);
           if (y382 != null && y618 != null) {
-            ctx.fillStyle = "rgba(212, 175, 55, 0.08)";
+            ctx.fillStyle = "rgba(20,184,166, 0.08)";
             ctx.fillRect(
               left,
               Math.round(Math.min(y382, y618) * yr),
@@ -516,7 +516,7 @@ class DrawingRenderer {
             yr,
             "rgba(10,12,18,0.92)",
             "#f4f4f5",
-            selected ? "#d4af37" : "rgba(255,255,255,0.18)"
+            selected ? "#14b8a6" : "rgba(255,255,255,0.18)"
           );
           continue;
         }

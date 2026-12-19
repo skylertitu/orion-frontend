@@ -30,9 +30,9 @@ type SelectionTarget =
 type Scope = "mine" | "library" | "inuse";
 
 const QUICK_SNIPPETS = [
-  { label: "plot()", code: '\nplot(ta.ema(close, 20), { title: "EMA 20", color: "#d4a843" })\n' },
+  { label: "plot()", code: '\nplot(ta.ema(close, 20), { title: "EMA 20", color: "#14b8a6" })\n' },
   { label: "ta.rsi()", code: '\nconst r = ta.rsi(close, 14)\nplot(r, { title: "RSI 14", color: "#38bdf8" })\n' },
-  { label: "box()", code: '\nbox(time[10], time[0], high[0], low[0], { color: "#d4a843", title: "Zona" })\n' },
+  { label: "box()", code: '\nbox(time[10], time[0], high[0], low[0], { color: "#14b8a6", title: "Zona" })\n' },
   { label: "ray()", code: '\nray(time[10], time[0], close[0], { color: "#10b981", title: "Nivel" })\n' },
 ];
 

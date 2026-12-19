@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
@@ -28,6 +29,8 @@ export default function DeskTopbar() {
   const [locale, setLocaleState] = useState<AppLocale>("es");
   const [dockOpen, setDockOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const dockRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
@@ -75,11 +78,22 @@ export default function DeskTopbar() {
 
   const links = NAV.filter((link) => deskNavHrefs(user).includes(link.href) && canAccessPath(user, link.href));
 
-  async function logout() {
-    if (!window.confirm("¿Seguro que deseas salir de la sesión?")) return;
-    await api.auth.logout();
-    clearSession();
-    router.replace("/");
+  function requestLogout() {
+    setRightOpen(false);
+    setLogoutModalOpen(true);
+  }
+
+  async function confirmLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await api.auth.logout().catch(() => undefined);
+    } finally {
+      clearSession();
+      setLogoutModalOpen(false);
+      setLoggingOut(false);
+      router.replace("/");
+    }
   }
 
   return (
@@ -113,7 +127,7 @@ export default function DeskTopbar() {
                 }}
                 className={`group relative flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-xl transition-all duration-250 hover:-translate-y-1.5 hover:scale-110 ${
                   active
-                    ? "border-gold/70 bg-gradient-to-b from-gold/25 to-gold/10 text-gold shadow-[0_0_26px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    ? "border-gold/70 bg-gradient-to-b from-gold/25 to-gold/10 text-gold shadow-[0_0_26px_rgba(20,184,166,0.34),inset_0_1px_0_rgba(255,255,255,0.2)]"
                     : "border-white/12 bg-gradient-to-b from-white/[0.07] to-[#080a10]/92 text-white/75 shadow-[0_12px_28px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-gold/45 hover:text-gold"
                 }`}
               >
@@ -200,15 +214,16 @@ export default function DeskTopbar() {
 
           <div className="h-px bg-white/10" />
 
-          {/* Controles rápidos (Latencia, REAL, Operar) */}
+          {/* Controles rápidos (Latencia desplegable sin recortes, REAL, Operar) */}
           <div className="space-y-2.5 py-3.5">
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-2.5 py-2">
-              <NetworkStatusBadge />
-
-              <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                Real
-              </span>
-            </div>
+            <NetworkStatusBadge
+              variant="inline"
+              rightSlot={
+                <span className="rounded-md border border-gold/25 bg-gold/12 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-gold-light">
+                  Real
+                </span>
+              }
+            />
 
             <Link
               href={operateHref}
@@ -285,7 +300,7 @@ export default function DeskTopbar() {
 
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={requestLogout}
             className="mt-2.5 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-red-400 transition hover:bg-red-500/10"
           >
             <ModuleGlyph id="logout" className="h-4 w-4" />
@@ -293,6 +308,62 @@ export default function DeskTopbar() {
           </button>
         </aside>
       </div>
+
+      {/* Modal propio de confirmación de cierre de sesión */}
+      {logoutModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[150] flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget && !loggingOut) setLogoutModalOpen(false);
+            }}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              className="animate-orion-toast-in relative w-full max-w-[350px] overflow-hidden rounded-2xl border border-red-500/25 bg-[#07090f]/96 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.88)] backdrop-blur-2xl"
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-red-500/75 to-transparent"
+              />
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-400 ring-1 ring-red-500/30">
+                  <ModuleGlyph id="logout" className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-red-400">
+                    Cerrar sesión
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
+                    ¿Seguro que deseas salir de tu sesión en Orion?
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-end gap-2.5 border-t border-white/[0.07] pt-3.5">
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => setLogoutModalOpen(false)}
+                  className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-40"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => void confirmLogout()}
+                  className="rounded-xl bg-red-500 px-4 py-2 text-xs font-bold text-white shadow-[0_0_20px_rgba(239,68,68,0.28)] transition hover:bg-red-400 disabled:opacity-50"
+                >
+                  {loggingOut ? "Saliendo..." : "Salir"}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 }

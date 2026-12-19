@@ -275,7 +275,7 @@ export default function DashboardPage() {
         className="pointer-events-none fixed inset-0"
         style={{
           backgroundImage:
-            "radial-gradient(ellipse 65% 40% at 50% -5%, rgba(212,168,67,0.12), transparent 65%), radial-gradient(ellipse 40% 35% at 90% 25%, rgba(16,185,129,0.06), transparent 70%)",
+            "radial-gradient(ellipse 65% 40% at 50% -5%, rgba(20,184,166,0.12), transparent 65%), radial-gradient(ellipse 40% 35% at 90% 25%, rgba(16,185,129,0.06), transparent 70%)",
         }}
       />
       <div
@@ -294,7 +294,7 @@ export default function DashboardPage() {
         <header className="flex flex-col gap-4 border-b border-white/[0.08] pb-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_10px_rgba(212,168,67,0.95)]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_10px_rgba(20,184,166,0.95)]" />
               <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.26em] text-gold/85">
                 ORION TELEMETRY CORE
               </span>
@@ -319,7 +319,7 @@ export default function DashboardPage() {
                     : botActivelyOperating
                       ? "bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.9)]"
                       : workerRunning
-                        ? "bg-gold shadow-[0_0_8px_rgba(212,168,67,0.8)]"
+                        ? "bg-gold shadow-[0_0_8px_rgba(20,184,166,0.8)]"
                         : "bg-zinc-600"
                 }`}
               />
@@ -348,7 +348,7 @@ export default function DashboardPage() {
 
             <Link
               href="/estrategias"
-              className="rounded-xl bg-gold px-4 py-2 text-xs font-bold text-black shadow-[0_0_24px_rgba(212,168,67,0.28)] transition hover:bg-gold-light"
+              className="rounded-xl bg-gold px-4 py-2 text-xs font-bold text-black shadow-[0_0_24px_rgba(20,184,166,0.28)] transition hover:bg-gold-light"
             >
               Configurar Bots
             </Link>
