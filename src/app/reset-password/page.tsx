@@ -7,7 +7,7 @@ import {
   confirmPasswordReset,
   signInWithEmailAndPassword,
   verifyPasswordResetCode,
-} from "firebase/auth";
+} from "@firebase/auth";
 import { api } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 import { isPasswordStrong, PASSWORD_POLICY_MESSAGE } from "@/lib/passwordPolicy";

@@ -23,7 +23,7 @@ export default function GoogleAuthButton({
 
     setLoading(true);
     try {
-      const { signInWithPopup } = await import("firebase/auth");
+      const { signInWithPopup } = await import("@firebase/auth");
       const cred = await signInWithPopup(getFirebaseAuth(), getGoogleProvider());
       const idToken = await cred.user.getIdToken();
       const res = await api.auth.google(idToken, rememberMe);
