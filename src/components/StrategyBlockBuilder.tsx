@@ -390,24 +390,31 @@ export default function StrategyBlockBuilder({
       tone: "gold",
     });
 
+    const ruleSubtitle = (r: RuleBlock) => {
+      const rhs = r.targetType === "indicator" ? r.compareIndicator : "";
+      if (r.indicator === "rsi") return `Periodo ${params.rsiPeriod}`;
+      if (r.indicator === "emaFast" || r.indicator === "emaSlow" || rhs === "emaFast" || rhs === "emaSlow") {
+        return `EMA ${params.emaFast}/${params.emaSlow}`;
+      }
+      if (r.indicator.startsWith("macd") || rhs.startsWith("macd")) {
+        return `MACD ${params.macdFast}/${params.macdSlow}/${params.macdSignal}`;
+      }
+      if (r.indicator.startsWith("bollinger") || rhs.startsWith("bollinger")) {
+        return `BB ${params.bbPeriod} · ${params.bbStdDev}σ`;
+      }
+      if (r.indicator === "sma" || rhs === "sma") {
+        return `SMA ${params.smaPeriod}`;
+      }
+      return "Condicional";
+    };
+
     for (const r of entryRules) {
       list.push({
         key: `rule:${r.id}`,
         select: { kind: "rule", id: r.id },
         badge: "Entrada",
         title: formatRuleShort(r),
-        subtitle:
-          r.indicator === "rsi"
-            ? `Periodo ${params.rsiPeriod}`
-            : r.indicator === "emaFast" || r.indicator === "emaSlow"
-              ? `EMA ${params.emaFast}/${params.emaSlow}`
-              : r.indicator.startsWith("macd")
-                ? `MACD ${params.macdFast}/${params.macdSlow}/${params.macdSignal}`
-                : r.indicator.startsWith("bollinger")
-                  ? `BB ${params.bbPeriod} · ${params.bbStdDev}σ`
-                  : r.indicator === "sma"
-                    ? `SMA ${params.smaPeriod}`
-                    : "Condicional",
+        subtitle: ruleSubtitle(r),
         tone: "emerald",
         removable: true,
         onRemove: () => removeRule(r.id),
@@ -622,7 +629,8 @@ export default function StrategyBlockBuilder({
       bbStdDev: String(inds.bollinger?.stdDev ?? "2"),
     });
 
-    if (tf && (tf.activeHours?.length || tf.activeDays?.length)) {
+    const hasSchedule = Boolean(tf && (tf.activeHours?.length || tf.activeDays?.length));
+    if (hasSchedule && tf) {
       setUseSchedule(true);
       setStartHour(String(tf.activeHours?.[0]?.start ?? 8));
       setEndHour(String(tf.activeHours?.[0]?.end ?? 20));
@@ -634,7 +642,7 @@ export default function StrategyBlockBuilder({
     const keys = [
       "market",
       ...loadedEntry.map((r) => `rule:${r.id}`),
-      ...(tf ? ["schedule"] : []),
+      ...(hasSchedule ? ["schedule"] : []),
       ...loadedExit.map((r) => `rule:${r.id}`),
       "risk",
     ];
@@ -768,21 +776,19 @@ export default function StrategyBlockBuilder({
       indicators,
       entryConditions: entryRules.map(toCondition),
       exitConditions: exitRules.map(toCondition),
-      ...(brokerAccountId ? { brokerAccountId: Number(brokerAccountId) } : {}),
-      ...(useSchedule
+      brokerAccountId: brokerAccountId ? Number(brokerAccountId) : null,
+      timeFilter: useSchedule
         ? {
-            timeFilter: {
-              activeHours: [
-                {
-                  start: Math.max(0, Math.min(23, Math.floor(anyNum(startHour, 8)))),
-                  end: Math.max(1, Math.min(24, Math.floor(anyNum(endHour, 20)))),
-                },
-              ],
-              activeDays,
-              timezone: "UTC",
-            },
+            activeHours: [
+              {
+                start: Math.max(0, Math.min(23, Math.floor(anyNum(startHour, 8)))),
+                end: Math.max(1, Math.min(24, Math.floor(anyNum(endHour, 20)))),
+              },
+            ],
+            activeDays,
+            timezone: "UTC",
           }
-        : {}),
+        : null,
     };
 
     return {
@@ -1437,7 +1443,11 @@ export default function StrategyBlockBuilder({
                       </div>
                     )}
 
-                    {(activeRule.indicator === "emaFast" || activeRule.indicator === "emaSlow") && (
+                    {(activeRule.indicator === "emaFast" ||
+                      activeRule.indicator === "emaSlow" ||
+                      (activeRule.targetType === "indicator" &&
+                        (activeRule.compareIndicator === "emaFast" ||
+                          activeRule.compareIndicator === "emaSlow"))) && (
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[10px] uppercase text-zinc-500">EMA Rápida</label>
@@ -1462,7 +1472,8 @@ export default function StrategyBlockBuilder({
                       </div>
                     )}
 
-                    {activeRule.indicator === "sma" && (
+                    {(activeRule.indicator === "sma" ||
+                      (activeRule.targetType === "indicator" && activeRule.compareIndicator === "sma")) && (
                       <div>
                         <label className="block text-[10px] uppercase text-zinc-500">Periodo SMA</label>
                         <input
@@ -1475,7 +1486,9 @@ export default function StrategyBlockBuilder({
                       </div>
                     )}
 
-                    {activeRule.indicator.startsWith("macd") && (
+                    {(activeRule.indicator.startsWith("macd") ||
+                      (activeRule.targetType === "indicator" &&
+                        activeRule.compareIndicator.startsWith("macd"))) && (
                       <div className="grid grid-cols-3 gap-2">
                         <div>
                           <label className="block text-[10px] text-zinc-500">Fast</label>

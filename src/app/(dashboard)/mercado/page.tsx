@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import LiveChart, { CHART_INTERVALS } from "@/components/LiveChart";
 import { getUser } from "@/lib/auth";
@@ -14,11 +14,22 @@ import {
 } from "@/lib/markets";
 import {
   DEFAULT_SCRIPTS,
+  indicatorCategoryLabel,
   loadIndicatorScripts,
   newIndicatorScript,
+  normalizeIndicatorCategory,
   type IndicatorScript,
 } from "@/lib/indicatorScript";
 import { hydrateIndicatorScripts, persistIndicatorScripts } from "@/lib/indicatorSync";
+import {
+  getSymbolIndicatorIds,
+  hasSavedChartIndicatorMap,
+  loadChartIndicatorMap,
+  saveChartIndicatorMap,
+  setSymbolIndicatorEnabled,
+  setSymbolIndicatorIds,
+  type ChartIndicatorMap,
+} from "@/lib/chartIndicatorMap";
 import { loadChartPrefs, saveChartPrefs } from "@/lib/chartPrefs";
 import ModuleGate from "@/components/ModuleGate";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
@@ -35,6 +46,7 @@ import {
 import { useMarketStream } from "@/modules/market/hooks/useMarketStream";
 import MarketWatchlist from "@/modules/market/components/MarketWatchlist";
 import MarketBottomPanel from "@/modules/market/components/MarketBottomPanel";
+import IndicatorSourceDrawer from "@/modules/market/components/IndicatorSourceDrawer";
 import MarketOrderDrawer, {
   INDICATOR_DRAG_MIME,
   type DragIndicatorPayload,
@@ -57,6 +69,32 @@ function loadDockOpen(): boolean {
 function saveDockOpen(open: boolean) {
   try {
     localStorage.setItem(DOCK_STORAGE_KEY, open ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
+const LEFT_DOCK_WIDTH_KEY = "orion_mercado_left_width_v1";
+const DEFAULT_LEFT_WIDTH = 288;
+const MIN_LEFT_WIDTH = 165;
+const MAX_LEFT_WIDTH = 380;
+
+function loadLeftDockWidth(): number {
+  if (typeof window === "undefined") return DEFAULT_LEFT_WIDTH;
+  try {
+    const n = Number(localStorage.getItem(LEFT_DOCK_WIDTH_KEY));
+    if (Number.isFinite(n) && n >= MIN_LEFT_WIDTH && n <= MAX_LEFT_WIDTH) {
+      return Math.round(n);
+    }
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_LEFT_WIDTH;
+}
+
+function saveLeftDockWidth(width: number) {
+  try {
+    localStorage.setItem(LEFT_DOCK_WIDTH_KEY, String(Math.round(width)));
   } catch {
     /* ignore */
   }
@@ -96,10 +134,15 @@ export default function MercadoPage() {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<"watch" | "gainers" | "losers">("watch");
   const [scripts, setScripts] = useState<IndicatorScript[]>([]);
-  const [, setScriptErrors] = useState<Record<string, string>>({});
+  const [chartIndicatorsMap, setChartIndicatorsMap] = useState<ChartIndicatorMap>({});
+  const [scriptErrors, setScriptErrors] = useState<Record<string, string>>({});
+  const [inspectedIndicator, setInspectedIndicator] = useState<DragIndicatorPayload | null>(null);
   const [dockTab, setDockTab] = useState<"watch" | "trade">("watch");
   const [marketCategory, setMarketCategory] = useState<MarketCategory>("all");
   const [dockOpen, setDockOpenState] = useState(false);
+  const [leftDockWidth, setLeftDockWidth] = useState(DEFAULT_LEFT_WIDTH);
+  const [resizingLeft, setResizingLeft] = useState(false);
+  const leftResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [rightDockOpen, setRightDockOpenState] = useState(false);
   const [rightTab, setRightTab] = useState<"order" | "indicators">("order");
   const [isDraggingIndicator, setIsDraggingIndicator] = useState(false);
@@ -123,8 +166,42 @@ export default function MercadoPage() {
 
   useEffect(() => {
     setDockOpenState(loadDockOpen());
+    setLeftDockWidth(loadLeftDockWidth());
     setRightDockOpenState(loadRightDockOpen());
   }, []);
+
+  useEffect(() => {
+    if (!resizingLeft) return;
+    function onPointerMove(e: PointerEvent) {
+      const info = leftResizeRef.current;
+      if (!info) return;
+      const next = Math.min(
+        MAX_LEFT_WIDTH,
+        Math.max(MIN_LEFT_WIDTH, Math.round(info.startWidth + (e.clientX - info.startX)))
+      );
+      setLeftDockWidth(next);
+    }
+    function onPointerUp() {
+      setResizingLeft(false);
+      leftResizeRef.current = null;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    }
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [resizingLeft]);
+
+  useEffect(() => {
+    if (!resizingLeft) saveLeftDockWidth(leftDockWidth);
+  }, [leftDockWidth, resizingLeft]);
 
   const [ticketSide, setTicketSide] = useState<"buy" | "sell">("buy");
   const [orderType, setOrderType] = useState<"market" | "limit">("market");
@@ -160,10 +237,31 @@ export default function MercadoPage() {
     if (symbolParam && initialSymbol === symbolParam) {
       saveChartPrefs({ symbol: initialSymbol });
     }
-    setScripts(loadIndicatorScripts());
+    const loadedScripts = loadIndicatorScripts();
+    setScripts(loadedScripts);
+    const hadMap = hasSavedChartIndicatorMap();
+    const loadedMap = loadChartIndicatorMap();
+    if (!hadMap) {
+      const legacyEnabled = loadedScripts.filter((s) => s.enabled && !s.blocked).map((s) => s.id);
+      const seeded = legacyEnabled.length
+        ? setSymbolIndicatorIds({}, initialSymbol, legacyEnabled)
+        : {};
+      setChartIndicatorsMap(seeded);
+      saveChartIndicatorMap(seeded);
+    } else {
+      setChartIndicatorsMap(loadedMap);
+    }
     setChartReady(true);
     void hydrateIndicatorScripts().then((list) => {
       setScripts(list);
+      if (!hasSavedChartIndicatorMap()) {
+        const legacyEnabled = list.filter((s) => s.enabled && !s.blocked).map((s) => s.id);
+        const seeded = legacyEnabled.length
+          ? setSymbolIndicatorIds({}, initialSymbol, legacyEnabled)
+          : {};
+        setChartIndicatorsMap(seeded);
+        saveChartIndicatorMap(seeded);
+      }
     });
   }, []);
 
@@ -172,18 +270,120 @@ export default function MercadoPage() {
     persistIndicatorScripts(next);
   };
 
+  const activeIdsForSymbol = useMemo(
+    () => new Set(getSymbolIndicatorIds(chartIndicatorsMap, selectedSymbol)),
+    [chartIndicatorsMap, selectedSymbol]
+  );
+
+  const chartScripts = useMemo(
+    () =>
+      scripts.map((s) => ({
+        ...s,
+        enabled: !s.blocked && activeIdsForSymbol.has(s.id),
+      })),
+    [scripts, activeIdsForSymbol]
+  );
+
+  function updateChartIndicatorMap(nextMap: ChartIndicatorMap) {
+    setChartIndicatorsMap(nextMap);
+    saveChartIndicatorMap(nextMap);
+  }
+
+  function handleChartScriptsChange(nextChartScripts: IndicatorScript[]) {
+    const enabledIds = nextChartScripts
+      .filter((s) => s.enabled && !s.blocked)
+      .map((s) => s.id);
+    updateChartIndicatorMap(setSymbolIndicatorIds(chartIndicatorsMap, selectedSymbol, enabledIds));
+  }
+
   function toggleIndicator(scriptId: string, forceEnable?: boolean) {
     const target = scripts.find((s) => s.id === scriptId);
     if (!target || target.blocked) return;
-    const nextEnabled = forceEnable !== undefined ? forceEnable : !target.enabled;
-    persistScripts(
-      scripts.map((s) => (s.id === scriptId ? { ...s, enabled: nextEnabled } : s))
+    const currentlyEnabled = activeIdsForSymbol.has(scriptId);
+    const nextEnabled = forceEnable !== undefined ? forceEnable : !currentlyEnabled;
+    updateChartIndicatorMap(
+      setSymbolIndicatorEnabled(chartIndicatorsMap, selectedSymbol, scriptId, nextEnabled)
     );
     toast.info(
       nextEnabled
-        ? `“${target.name}” aplicado en la gráfica`
-        : `“${target.name}” quitado de la gráfica`
+        ? `“${target.name}” aplicado en ${formatMarketPair(selectedSymbol)}`
+        : `“${target.name}” quitado de ${formatMarketPair(selectedSymbol)}`
     );
+  }
+
+  const inspectedDetails = useMemo(() => {
+    if (!inspectedIndicator) return null;
+    if (inspectedIndicator.kind === "script") {
+      const s = scripts.find((item) => item.id === inspectedIndicator.id);
+      if (!s) return null;
+      return {
+        kind: "script" as const,
+        id: s.id,
+        name: s.name,
+        source: s.source,
+        categoryLabel: indicatorCategoryLabel(
+          normalizeIndicatorCategory(s.category, s.name, s.source),
+          s.name,
+          s.source
+        ),
+        activeOnChart: !s.blocked && activeIdsForSymbol.has(s.id),
+        blocked: Boolean(s.blocked),
+        error: scriptErrors[s.id],
+      };
+    }
+    const tpl = DEFAULT_SCRIPTS.find((t) => t.id === inspectedIndicator.id);
+    if (!tpl) return null;
+    const existing = scripts.find(
+      (s) => s.id === tpl.id || s.name.trim().toLowerCase() === tpl.name.trim().toLowerCase()
+    );
+    if (existing) {
+      return {
+        kind: "script" as const,
+        id: existing.id,
+        name: existing.name,
+        source: existing.source,
+        categoryLabel: indicatorCategoryLabel(
+          normalizeIndicatorCategory(existing.category, existing.name, existing.source),
+          existing.name,
+          existing.source
+        ),
+        activeOnChart: !existing.blocked && activeIdsForSymbol.has(existing.id),
+        blocked: Boolean(existing.blocked),
+        error: scriptErrors[existing.id],
+      };
+    }
+    return {
+      kind: "template" as const,
+      id: tpl.id,
+      name: tpl.name,
+      source: tpl.source,
+      categoryLabel: indicatorCategoryLabel(tpl.category, tpl.name, tpl.source),
+      activeOnChart: false,
+      blocked: false,
+      error: undefined,
+    };
+  }, [inspectedIndicator, scripts, activeIdsForSymbol, scriptErrors]);
+
+  function handleSaveInspectedSource(nextSource: string) {
+    if (!inspectedDetails) return;
+    if (inspectedDetails.kind === "script") {
+      persistScripts(
+        scripts.map((s) => (s.id === inspectedDetails.id ? { ...s, source: nextSource } : s))
+      );
+      toast.success(`Código de “${inspectedDetails.name}” actualizado`);
+      return;
+    }
+    const tpl = DEFAULT_SCRIPTS.find((t) => t.id === inspectedDetails.id);
+    if (!tpl) return;
+    const created = newIndicatorScript({
+      name: tpl.name,
+      source: nextSource,
+      category: tpl.category,
+      enabled: false,
+    });
+    persistScripts([...scripts, created]);
+    setInspectedIndicator({ kind: "script", id: created.id });
+    toast.success(`“${tpl.name}” guardado en tus scripts`);
   }
 
   function addTemplateIndicator(templateId: string) {
@@ -200,10 +400,13 @@ export default function MercadoPage() {
       name: tpl.name,
       source: tpl.source,
       category: tpl.category,
-      enabled: true,
+      enabled: false,
     });
     persistScripts([...scripts, created]);
-    toast.success(`“${tpl.name}” aplicado en la gráfica`);
+    updateChartIndicatorMap(
+      setSymbolIndicatorEnabled(chartIndicatorsMap, selectedSymbol, created.id, true)
+    );
+    toast.success(`“${tpl.name}” aplicado en ${formatMarketPair(selectedSymbol)}`);
   }
 
   function handleChartDragOver(e: React.DragEvent<HTMLDivElement>) {
@@ -435,20 +638,21 @@ export default function MercadoPage() {
       canOperateAccount={canOperateAccount}
       isSubmittingOrder={isSubmittingOrder}
       onSubmitOrder={() => void handleSubmitOrder()}
-      scripts={scripts}
-      onToggleIndicator={(id) => toggleIndicator(id)}
-      onAddTemplateIndicator={(id) => addTemplateIndicator(id)}
+      scripts={chartScripts}
+      inspectedIndicator={inspectedIndicator}
+      onInspectIndicator={(payload) => setInspectedIndicator(payload)}
     />
   );
 
   return (
     <ModuleGate moduleId="market">
     <div className="relative flex h-full w-full min-w-0 overflow-hidden bg-[#0a0a0a] text-white">
-      {/* Left Watchlist Sidebar (Desktop — full height up to the top edge) */}
+      {/* Left Watchlist Sidebar (Desktop — full height, manually resizable) */}
       <aside
-        className={`hidden shrink-0 flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] transition-[width] duration-200 lg:flex ${
-          dockOpen ? "w-72" : "w-0 border-r-0"
-        }`}
+        style={{ width: dockOpen ? `${leftDockWidth}px` : "0px" }}
+        className={`relative hidden shrink-0 flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] lg:flex ${
+          resizingLeft ? "" : "transition-[width] duration-200"
+        } ${dockOpen ? "" : "border-r-0"}`}
       >
         {dockOpen && (
           <>
@@ -464,6 +668,24 @@ export default function MercadoPage() {
               </button>
             </div>
             {watchlistBody}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Ajustar ancho de barra de mercados"
+              title="Arrastra para ajustar ancho · Doble clic para restablecer"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                leftResizeRef.current = { startX: e.clientX, startWidth: leftDockWidth };
+                setResizingLeft(true);
+              }}
+              onDoubleClick={() => {
+                setLeftDockWidth(DEFAULT_LEFT_WIDTH);
+                saveLeftDockWidth(DEFAULT_LEFT_WIDTH);
+              }}
+              className={`absolute inset-y-0 right-0 z-30 w-1.5 cursor-col-resize transition-colors ${
+                resizingLeft ? "bg-gold/70" : "hover:bg-gold/45"
+              }`}
+            />
           </>
         )}
       </aside>
@@ -597,8 +819,9 @@ export default function MercadoPage() {
                   symbol={selectedSymbol}
                   interval={interval}
                   fill
-                  scripts={scripts}
-                  onScriptsChange={persistScripts}
+                  scripts={chartScripts}
+                  onScriptsChange={handleChartScriptsChange}
+                  onInspectScript={(id) => setInspectedIndicator({ kind: "script", id })}
                   adminTools={isAdmin}
                   onScriptResults={(results) => {
                     const next: Record<string, string> = {};
@@ -612,23 +835,39 @@ export default function MercadoPage() {
                 <div className="flex h-full items-center justify-center text-sm text-zinc-500">Cargando gráfica...</div>
               )}
             </div>
-            <MarketBottomPanel
-              bottomTab={bottomTab}
-              onTabChange={setBottomTab}
-              positions={positions}
-              trades={trades}
-              openPnl={openPnl}
-              closingTicket={closingTicket}
-              onClosePosition={(broker, ticket) => void handleClosePosition(broker, ticket)}
-            />
+            {inspectedDetails ? (
+              <IndicatorSourceDrawer
+                open
+                name={inspectedDetails.name}
+                categoryLabel={inspectedDetails.categoryLabel}
+                source={inspectedDetails.source}
+                symbol={selectedSymbol}
+                activeOnChart={inspectedDetails.activeOnChart}
+                blocked={inspectedDetails.blocked}
+                error={inspectedDetails.error}
+                canEdit={canIndicators}
+                onSaveSource={handleSaveInspectedSource}
+                onClose={() => setInspectedIndicator(null)}
+              />
+            ) : (
+              <MarketBottomPanel
+                bottomTab={bottomTab}
+                onTabChange={setBottomTab}
+                positions={positions}
+                trades={trades}
+                openPnl={openPnl}
+                closingTicket={closingTicket}
+                onClosePosition={(broker, ticket) => void handleClosePosition(broker, ticket)}
+              />
+            )}
           </div>
         </div>
       </div>
 
-      {/* Right Dock: Operativas / Posiciones abiertas (Desktop — full height up to the top edge) */}
+      {/* Right Dock: Operativas / Indicadores (Desktop — full height up to the top edge) */}
       <aside
         className={`hidden shrink-0 flex-col overflow-hidden border-l border-white/10 bg-[#08080a] transition-[width] duration-200 lg:flex ${
-          rightDockOpen ? "w-[360px]" : "w-0 border-l-0"
+          rightDockOpen ? "w-[285px]" : "w-0 border-l-0"
         }`}
       >
         {rightDockOpen && rightDockContent}
@@ -674,7 +913,7 @@ export default function MercadoPage() {
         />
       )}
       <aside
-        className={`fixed inset-y-0 right-0 z-40 flex w-[min(100%,22rem)] flex-col overflow-hidden border-l border-white/10 bg-[#0a0a0a] transition-transform duration-200 lg:hidden ${
+        className={`fixed inset-y-0 right-0 z-40 flex w-[min(100%,19rem)] flex-col overflow-hidden border-l border-white/10 bg-[#0a0a0a] transition-transform duration-200 lg:hidden ${
           rightDockOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >

@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { api, type LucyAnalysis } from "@/lib/api";
 import { displayName, getUser } from "@/lib/auth";
 import { canLucyTradeAssist, LUCY_FREE_DAILY_MESSAGES } from "@/lib/plans";
 import { isStaff } from "@/lib/roles";
@@ -12,12 +12,14 @@ import {
   isLucyTradingRequest,
 } from "@/lib/lucyQuota";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
+import LucyDirectivesDrawer from "@/components/LucyDirectivesDrawer";
 
 interface ChatMessage {
   id: string;
   sender: "user" | "lucy";
   text: string;
   time: string;
+  analysis?: LucyAnalysis;
 }
 
 interface ChatThread {
@@ -40,16 +42,33 @@ function nowTime() {
   return new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 }
 
+const KNOWN_BASES = [
+  "BTC", "ETH", "SOL", "BNB", "JUP", "RAY", "WIF", "BONK", "RENDER",
+  "PEPE", "SHIB", "AAVE", "ARB", "OP", "XRP", "DOGE", "ADA", "LINK",
+  "LTC", "DOT", "TRX", "SUI", "AVAX", "NEAR", "INJ", "APT", "ATOM",
+];
+
 function extractSymbol(text: string): string {
   const upper = text.toUpperCase();
   const match = upper.match(/\b[A-Z]{2,10}USDT\b/);
   if (match) return match[0];
-  if (upper.includes("ETH")) return "ETHUSDT";
-  if (upper.includes("SOL")) return "SOLUSDT";
-  if (upper.includes("BNB")) return "BNBUSDT";
-  if (upper.includes("XRP")) return "XRPUSDT";
-  if (upper.includes("BTC")) return "BTCUSDT";
+  for (const base of KNOWN_BASES) {
+    if (new RegExp(`\\b${base}\\b`).test(upper)) return `${base}USDT`;
+  }
   return "BTCUSDT";
+}
+
+function extractInterval(text: string): string {
+  const match = text.toLowerCase().match(/\b(1m|5m|15m|1h|4h|1d)\b/);
+  return match ? match[1] : "15m";
+}
+
+function fmtCompactPrice(v: number): string {
+  if (!Number.isFinite(v)) return "0";
+  if (Math.abs(v) >= 1000) return v.toFixed(2);
+  if (Math.abs(v) >= 1) return v.toFixed(4);
+  if (Math.abs(v) >= 0.01) return v.toFixed(5);
+  return v.toFixed(8);
 }
 
 function titleFromText(text: string): string {
@@ -106,8 +125,10 @@ export default function LucyChat() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(true);
+  const [directivesOpen, setDirectivesOpen] = useState(false);
   const [quota, setQuota] = useState(() => getLucyFreeQuota());
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const staffUser = isStaff(user);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const hydrated = useRef(false);
 
@@ -132,7 +153,9 @@ export default function LucyChat() {
   );
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [active?.messages.length, loading]);
 
   function createChat() {
@@ -252,10 +275,12 @@ export default function LucyChat() {
     setLoading(true);
 
     const symbol = extractSymbol(text);
+    const interval = extractInterval(text);
     const res = await api.lucy.analyze({
       symbol,
-      interval: "15m",
+      interval,
       data: [],
+      prompt: text,
     });
 
     const pendingReason =
@@ -264,22 +289,28 @@ export default function LucyChat() {
       "No pude completar el análisis ahora. Intenta de nuevo en unos segundos.";
 
     let responseText = pendingReason;
+    let analysisData: LucyAnalysis | undefined;
     if (res.success && res.data && "trend" in res.data) {
-      const trend = res.data.trend || "neutral";
-      const signals = Array.isArray(res.data.signals) ? res.data.signals : [];
-      const top = signals[0] as { action?: string; confidence?: number; indicators?: { rsi?: number } } | undefined;
-      const rsi = top?.indicators?.rsi;
-      const parts = [
-        `Análisis ${symbol} (15m): tendencia ${trend}.`,
-        rsi != null ? `RSI ${rsi}.` : null,
-        top?.action && top.action !== "hold"
-          ? `Señal ${top.action} (conf ${(Number(top.confidence || 0) * 100).toFixed(0)}%).`
-          : "Sin señal fuerte ahora.",
-        res.data.support != null && res.data.resistance != null
-          ? `Soporte ~${Number(res.data.support).toFixed(2)} / resistencia ~${Number(res.data.resistance).toFixed(2)}.`
-          : null,
-      ];
-      responseText = parts.filter(Boolean).join(" ");
+      analysisData = res.data;
+      if (res.data.summary) {
+        responseText = res.data.summary;
+      } else {
+        const trend = res.data.trend || "neutral";
+        const signals = Array.isArray(res.data.signals) ? res.data.signals : [];
+        const top = signals[0] as { action?: string; confidence?: number; indicators?: { rsi?: number } } | undefined;
+        const rsi = top?.indicators?.rsi;
+        const parts = [
+          `Análisis ${symbol} (${interval}): tendencia ${trend}.`,
+          rsi != null ? `RSI ${rsi}.` : null,
+          top?.action && top.action !== "hold"
+            ? `Señal ${top.action} (conf ${(Number(top.confidence || 0) * 100).toFixed(0)}%).`
+            : "Sin señal fuerte ahora.",
+          res.data.support != null && res.data.resistance != null
+            ? `Soporte ~${fmtCompactPrice(Number(res.data.support))} / resistencia ~${fmtCompactPrice(Number(res.data.resistance))}.`
+            : null,
+        ];
+        responseText = parts.filter(Boolean).join(" ");
+      }
     } else if (!res.success) {
       responseText = pendingReason;
     }
@@ -297,6 +328,7 @@ export default function LucyChat() {
                   sender: "lucy",
                   text: responseText,
                   time: nowTime(),
+                  analysis: analysisData,
                 },
               ],
             }
@@ -442,6 +474,15 @@ export default function LucyChat() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {staffUser && (
+              <button
+                type="button"
+                onClick={() => setDirectivesOpen(true)}
+                className="rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1 text-[11px] font-semibold text-gold transition hover:bg-gold/20"
+              >
+                Directrices
+              </button>
+            )}
             {!unlimited ? (
               <>
                 <span className="hidden font-mono text-[11px] text-zinc-500 sm:inline">
@@ -471,7 +512,10 @@ export default function LucyChat() {
         </header>
 
         {/* Conversation Canvas */}
-        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-none px-4 py-6 sm:px-8">
+        <div
+          ref={messagesScrollRef}
+          className="min-h-0 flex-1 overflow-y-auto scrollbar-none px-4 py-6 sm:px-8"
+        >
           {!hasUserMessages ? (
             /* Futuristic Empty / Welcome Hero */
             <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center py-6 text-center">
@@ -559,6 +603,44 @@ export default function LucyChat() {
                       <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">
                         {m.text}
                       </p>
+                      {m.analysis?.metrics && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/[0.06] pt-2 font-mono text-[11px]">
+                          <span className="text-zinc-400">
+                            Precio{" "}
+                            <strong className="text-white">
+                              ${fmtCompactPrice(m.analysis.metrics.price)}
+                            </strong>
+                          </span>
+                          <span
+                            className={
+                              m.analysis.trend === "bullish"
+                                ? "text-emerald-400"
+                                : m.analysis.trend === "bearish"
+                                  ? "text-red-400"
+                                  : "text-zinc-400"
+                            }
+                          >
+                            {m.analysis.trend === "bullish"
+                              ? "ALCISTA"
+                              : m.analysis.trend === "bearish"
+                                ? "BAJISTA"
+                                : "NEUTRAL"}
+                          </span>
+                          {m.analysis.metrics.rsi != null && (
+                            <span className="text-zinc-400">
+                              RSI <strong className="text-gold">{m.analysis.metrics.rsi.toFixed(1)}</strong>
+                            </span>
+                          )}
+                          <span className="text-zinc-500">
+                            S ${fmtCompactPrice(m.analysis.support)} · R ${fmtCompactPrice(m.analysis.resistance)}
+                          </span>
+                          {m.analysis.metrics.volumeRatio != null && (
+                            <span className="text-zinc-500">
+                              Vol {m.analysis.metrics.volumeRatio}x
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -581,7 +663,6 @@ export default function LucyChat() {
                   </div>
                 </div>
               )}
-              <div ref={bottomRef} />
             </div>
           )}
         </div>
@@ -681,6 +762,7 @@ export default function LucyChat() {
           ))}
         </div>
       </aside>
+      <LucyDirectivesDrawer open={directivesOpen} onClose={() => setDirectivesOpen(false)} />
     </div>
   );
 }

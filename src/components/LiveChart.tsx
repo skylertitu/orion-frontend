@@ -13,7 +13,7 @@ import {
 } from 'lightweight-charts';
 import { parseKlines } from '@/components/MarketChart';
 import { toast } from '@/lib/toast';
-import { fetchMarketKlines } from '@/lib/binance';
+import { BINANCE_WS_URLS, fetchMarketKlines } from '@/lib/binance';
 import { MT_CANDLE_OPTIONS, MT_CHART_THEME, mtChartOptions } from '@/lib/chartTheme';
 import {
   applyScriptIndicators,
@@ -49,6 +49,7 @@ interface LiveChartProps {
   height?: number;
   scripts?: IndicatorScript[];
   onScriptsChange?: (next: IndicatorScript[]) => void;
+  onInspectScript?: (scriptId: string) => void;
   onScriptResults?: (results: ScriptResult[]) => void;
   adminTools?: boolean;
   fill?: boolean;
@@ -83,9 +84,18 @@ const DRAW_TOOLS: { id: DrawingTool; label: string; hint: string }[] = [
 
 const ONE_CLICK_TOOLS = new Set<DrawingTool>(['hline', 'vline', 'text']);
 
-const POLL_MS = 3000;
+const POLL_MS = 12000;
 const HISTORY_LIMIT = 1000;
 const VISIBLE_BARS = 180;
+
+function priceFormatFor(price: number): { type: 'price'; precision: number; minMove: number } {
+  if (!Number.isFinite(price) || price <= 0) return { type: 'price', precision: 2, minMove: 0.01 };
+  if (price < 0.0001) return { type: 'price', precision: 8, minMove: 0.00000001 };
+  if (price < 0.01) return { type: 'price', precision: 6, minMove: 0.000001 };
+  if (price < 1) return { type: 'price', precision: 5, minMove: 0.00001 };
+  if (price < 50) return { type: 'price', precision: 4, minMove: 0.0001 };
+  return { type: 'price', precision: 2, minMove: 0.01 };
+}
 
 function toChartTime(ms: number): UTCTimestamp {
   const sec = ms > 1_000_000_000_000 ? Math.floor(ms / 1000) : ms;
@@ -99,6 +109,7 @@ export default function LiveChart({
   fill = false,
   scripts: scriptsProp,
   onScriptsChange,
+  onInspectScript,
   onScriptResults,
   adminTools = false,
 }: LiveChartProps) {
@@ -145,6 +156,7 @@ export default function LiveChart({
   const dismissedRef = useRef(new Set<string>());
   const errorSigRef = useRef('');
   const paintGenRef = useRef(0);
+  const paintDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drawToolRef = useRef<DrawingTool>('cursor');
   const drawColorRef = useRef<string>(DRAWING_COLORS[0].value);
   const drawingsHiddenRef = useRef<boolean>(false);
@@ -179,13 +191,29 @@ export default function LiveChart({
     setLocalScripts(loadIndicatorScripts());
   }, [scriptsProp]);
 
-  const paintIndicators = useCallback(() => {
+  const runPaintIndicatorsNow = useCallback(() => {
     const chart = chartRef.current;
     if (!chart) return;
     const gen = ++paintGenRef.current;
     const sorted = [...candlesRef.current.values()].sort((a, b) => a.time - b.time);
-    const scriptsNow = scriptsRef.current;
-    void runIndicatorScriptsSandboxed(scriptsNow, sorted).then((all) => {
+    const activeScripts = scriptsRef.current.filter((s) => s.enabled && !s.blocked);
+
+    if (activeScripts.length === 0 || sorted.length === 0) {
+      applyScriptIndicators(chart, sorted, [], bagRef.current, candleRef.current);
+      setExtra(0);
+      if (fillRef.current && containerRef.current) {
+        chart.applyOptions({ height: Math.max(240, containerRef.current.clientHeight) });
+      } else {
+        chart.applyOptions({ height });
+      }
+      setReadouts([]);
+      setErrorIds({});
+      errorSigRef.current = '';
+      onResultsRef.current?.([]);
+      return;
+    }
+
+    void runIndicatorScriptsSandboxed(activeScripts, sorted).then((all) => {
       if (gen !== paintGenRef.current) return;
       const liveChart = chartRef.current;
       if (!liveChart) return;
@@ -225,6 +253,20 @@ export default function LiveChart({
     });
   }, [height]);
 
+  const paintIndicators = useCallback(() => {
+    if (paintDebounceRef.current) clearTimeout(paintDebounceRef.current);
+    paintDebounceRef.current = setTimeout(() => {
+      paintDebounceRef.current = null;
+      runPaintIndicatorsNow();
+    }, 120);
+  }, [runPaintIndicatorsNow]);
+
+  useEffect(() => {
+    return () => {
+      if (paintDebounceRef.current) clearTimeout(paintDebounceRef.current);
+    };
+  }, []);
+
   const paintChart = useCallback(
     (fit = false) => {
       if (!candleRef.current || !volumeRef.current) return false;
@@ -257,6 +299,9 @@ export default function LiveChart({
 
       const last = sorted[sorted.length - 1];
       const anchor = sorted[Math.max(0, sorted.length - VISIBLE_BARS)];
+      const pf = priceFormatFor(last.close);
+      candleRef.current.applyOptions({ priceFormat: pf });
+      lineRef.current?.applyOptions({ priceFormat: pf });
       lastBarTimeRef.current = toChartTime(last.time) as number;
       setOhlc({ open: last.open, high: last.high, low: last.low, close: last.close });
       setChangePct(anchor.open ? ((last.close - anchor.open) / anchor.open) * 100 : 0);
@@ -497,12 +542,22 @@ export default function LiveChart({
 
   useEffect(() => {
     let cancelled = false;
+    let ws: WebSocket | null = null;
+    let wsConnected = false;
+    let wsIdx = 0;
+    let wsReconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let indicatorThrottleTimer: ReturnType<typeof setTimeout> | undefined;
+    let anchorOpen = 0;
+
     candlesRef.current.clear();
     lastBarTimeRef.current = null;
     noMoreHistoryRef.current = false;
     setAtHistoryStart(false);
     setLoading(true);
     setLive(false);
+
+    // Restablecer auto-escala del eje Y al cambiar de símbolo o temporalidad
+    chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
 
     function oldestMs(): number | null {
       let min: number | null = null;
@@ -514,10 +569,118 @@ export default function LiveChart({
 
     function showRecent() {
       const n = candlesRef.current.size;
+      const sorted = [...candlesRef.current.values()].sort((a, b) => a.time - b.time);
+      const anchor = sorted[Math.max(0, sorted.length - VISIBLE_BARS)];
+      anchorOpen = anchor?.open || 0;
+      chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
       chartRef.current?.timeScale().setVisibleLogicalRange({
         from: Math.max(0, n - VISIBLE_BARS),
         to: n + 8,
       });
+    }
+
+    function applyRealtimeBar(bar: ChartBar, isFinal: boolean) {
+      if (cancelled || !candleRef.current || !volumeRef.current) return;
+      const chartTime = toChartTime(bar.time);
+      const lastTime = lastBarTimeRef.current;
+
+      // Esperar a que cargue el historial inicial y no emitir tiempos anteriores al último
+      if (lastTime == null || (chartTime as number) < lastTime) return;
+
+      candlesRef.current.set(bar.time, bar);
+      lastBarTimeRef.current = chartTime as number;
+
+      try {
+        candleRef.current.update({
+          time: chartTime,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+        });
+        lineRef.current?.update({
+          time: chartTime,
+          value: bar.close,
+        });
+        volumeRef.current.update({
+          time: chartTime,
+          value: bar.volume,
+          color: bar.close >= bar.open ? MT_CHART_THEME.volumeUp : MT_CHART_THEME.volumeDown,
+        });
+      } catch {
+        // Si Lightweight Charts detecta un desfase puntual, repintamos limpio
+        paintChart(false);
+      }
+
+      setOhlc({ open: bar.open, high: bar.high, low: bar.low, close: bar.close });
+      if (anchorOpen > 0) {
+        setChangePct(((bar.close - anchorOpen) / anchorOpen) * 100);
+      }
+      setLive(true);
+
+      if (isFinal) {
+        if (indicatorThrottleTimer) {
+          clearTimeout(indicatorThrottleTimer);
+          indicatorThrottleTimer = undefined;
+        }
+        paintIndicators();
+      } else if (!indicatorThrottleTimer) {
+        indicatorThrottleTimer = setTimeout(() => {
+          indicatorThrottleTimer = undefined;
+          if (!cancelled) paintIndicators();
+        }, 2500);
+      }
+    }
+
+    function connectKlineWs() {
+      if (cancelled) return;
+      const upper = symbol.trim().toUpperCase();
+      if (!upper.endsWith('USDT')) return;
+
+      const base = BINANCE_WS_URLS[wsIdx % BINANCE_WS_URLS.length];
+      const stream = `${upper.toLowerCase()}@kline_${interval}`;
+      const socket = new WebSocket(`${base}?streams=${stream}`);
+      ws = socket;
+
+      socket.onopen = () => {
+        if (cancelled) return;
+        wsConnected = true;
+        setLive(true);
+      };
+
+      socket.onmessage = (event) => {
+        if (cancelled) return;
+        try {
+          const parsed = JSON.parse(event.data);
+          const payload = parsed?.data ?? parsed;
+          const k = payload?.k;
+          if (!k || typeof k.t !== 'number') return;
+          applyRealtimeBar(
+            {
+              time: k.t,
+              open: parseFloat(k.o),
+              high: parseFloat(k.h),
+              low: parseFloat(k.l),
+              close: parseFloat(k.c),
+              volume: parseFloat(k.v) || 0,
+            },
+            Boolean(k.x)
+          );
+        } catch {
+          /* ignore malformed WS frame */
+        }
+      };
+
+      socket.onclose = () => {
+        wsConnected = false;
+        if (cancelled) return;
+        wsIdx = (wsIdx + 1) % BINANCE_WS_URLS.length;
+        wsReconnectTimer = setTimeout(connectKlineWs, 3000);
+      };
+
+      socket.onerror = () => {
+        socket.close();
+      };
     }
 
     async function loadHistory() {
@@ -527,6 +690,7 @@ export default function LiveChart({
       showRecent();
       setLive(true);
       setLoading(false);
+      connectKlineWs();
       if (raw.length < HISTORY_LIMIT) {
         noMoreHistoryRef.current = true;
         setAtHistoryStart(true);
@@ -604,16 +768,21 @@ export default function LiveChart({
         if (!cancelled) setLoading(false);
       });
 
+    // Polling REST de respaldo únicamente si el WebSocket no está abierto
     const pollId = setInterval(() => {
-      if (!cancelled) refreshLatest();
+      if (!cancelled && !wsConnected) void refreshLatest();
     }, POLL_MS);
 
     return () => {
       cancelled = true;
       clearInterval(pollId);
+      if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+      if (indicatorThrottleTimer) clearTimeout(indicatorThrottleTimer);
+      ws?.close();
+      ws = null;
       loadOlderRef.current = async () => {};
     };
-  }, [symbol, interval, ingestKlines, refreshLatest]);
+  }, [symbol, interval, ingestKlines, refreshLatest, paintChart, paintIndicators]);
 
   useEffect(() => {
     pendingPointRef.current = null;
@@ -666,6 +835,11 @@ export default function LiveChart({
   function deleteScript(id: string) {
     const target = scripts.find((s) => s.id === id);
     if (!target) return;
+    if (fill) {
+      // En /mercado, la × quita el indicador solo de esta gráfica sin borrarlo de la librería
+      persistScripts(scripts.map((s) => (s.id === id ? { ...s, enabled: false } : s)));
+      return;
+    }
     if (!window.confirm(`¿Eliminar el indicador “${target.name}”?`)) return;
     persistScripts(scripts.filter((s) => s.id !== id));
   }
@@ -771,7 +945,8 @@ export default function LiveChart({
   const isUp = changePct >= 0;
   const priceDecimals = ohlc.close >= 1000 ? 2 : ohlc.close >= 1 ? 4 : 6;
 
-  const scriptChips = scripts.map((script) => {
+  const visibleChipScripts = fill ? scripts.filter((s) => s.enabled) : scripts;
+  const scriptChips = visibleChipScripts.map((script) => {
     const failed = Boolean(errorIds[script.id]);
     const onChart = script.enabled && !failed;
     return (
@@ -785,12 +960,17 @@ export default function LiveChart({
               : "border-zinc-800 bg-zinc-900 text-zinc-500"
         }`}
       >
-        <button type="button" onClick={() => toggleScript(script.id)} className="px-2 py-0.5">
+        <button
+          type="button"
+          onClick={() => (fill && onInspectScript ? onInspectScript(script.id) : toggleScript(script.id))}
+          title={fill && onInspectScript ? "Ver código fuente del indicador" : "Activar / desactivar indicador"}
+          className="px-2 py-0.5"
+        >
           {script.name}
         </button>
         <button
           type="button"
-          title="Quitar de la lista"
+          title={fill ? "Quitar de esta gráfica" : "Quitar de la lista"}
           onClick={() => deleteScript(script.id)}
           className="border-l border-current/20 px-1.5 py-0.5 text-zinc-500 hover:text-red-400"
         >

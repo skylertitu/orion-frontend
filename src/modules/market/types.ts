@@ -49,40 +49,9 @@ export const WATCH_GROUPS: Array<{
   category?: string;
   match: (p: MarketDisplayItem) => boolean;
 }> = [
-  {
-    id: "majors",
-    label: "PRINCIPALES CRIPTO",
-    category: "crypto",
-    match: (p) => p.category === "crypto" && ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"].includes(p.symbol),
-  },
-  {
-    id: "solana",
-    label: "SOLANA",
-    category: "crypto",
-    match: (p) => p.category === "crypto" && p.network === "solana" && p.symbol !== "SOLUSDT",
-  },
-  {
-    id: "ethereum",
-    label: "ETHEREUM",
-    category: "crypto",
-    match: (p) => p.category === "crypto" && p.network === "ethereum" && p.symbol !== "ETHUSDT",
-  },
-  {
-    id: "otros",
-    label: "OTROS CRIPTO",
-    category: "crypto",
-    match: (p) =>
-      p.category === "crypto" &&
-      !["bitcoin", "solana", "ethereum"].includes(p.network || "") &&
-      p.symbol !== "BNBUSDT",
-  },
-  { id: "forex", label: "FOREX (DIVISAS)", category: "forex", match: (p) => p.category === "forex" },
-  {
-    id: "commodities",
-    label: "COMMODITIES (METALES)",
-    category: "commodities",
-    match: (p) => p.category === "commodities",
-  },
+  { id: "crypto", label: "CRIPTO", category: "crypto", match: (p) => p.category === "crypto" },
+  { id: "forex", label: "FOREX", category: "forex", match: (p) => p.category === "forex" },
+  { id: "commodities", label: "METALES", category: "commodities", match: (p) => p.category === "commodities" },
   { id: "indices", label: "ÍNDICES", category: "indices", match: (p) => p.category === "indices" },
 ];
 

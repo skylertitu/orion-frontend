@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import StarfieldBackground from "@/components/StarfieldBackground";
+import OrionMark from "@/components/OrionMark";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -39,13 +40,8 @@ export default function ForgotPasswordPage() {
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-black px-5 py-10 text-white font-sans">
       <StarfieldBackground />
       <div className="relative z-10 flex w-full max-w-[360px] flex-col items-center gap-7">
-        <Link href="/" className="flex flex-col items-center gap-3 text-center">
-          <div
-            aria-label="Espacio para logo de Orion"
-            className="h-20 w-20 rounded-full border border-white/15 bg-white/[0.03] backdrop-blur-sm shadow-[0_0_40px_rgba(240,196,60,0.12)] overflow-hidden"
-          >
-            {/* Coloca aquí la imagen circular del logo */}
-          </div>
+        <Link href="/" className="flex flex-col items-center gap-2 text-center">
+          <OrionMark className="h-24 w-24 drop-shadow-[0_0_18px_rgba(212,175,55,0.28)]" />
           <span className="text-xl font-black tracking-[0.28em] text-gold">ORION</span>
         </Link>
 

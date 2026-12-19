@@ -164,6 +164,58 @@ export interface SignalRecord {
   createdAt: string;
 }
 
+export interface LucyCustomRule {
+  id: string;
+  title: string;
+  content: string;
+  enabled: boolean;
+}
+
+export interface LucyRiskRules {
+  maxRiskPerTradePct: number;
+  defaultStopLossPct: number;
+  defaultTakeProfitPct: number;
+  minConfidence: number;
+  allowedTimeframes: string[];
+}
+
+export interface LucyIndicatorMetrics {
+  rsiPeriod: number;
+  rsiOversold: number;
+  rsiOverbought: number;
+  emaFast: number;
+  emaSlow: number;
+  smaPeriod: number;
+  macdFast: number;
+  macdSlow: number;
+  macdSignal: number;
+  bbPeriod: number;
+  bbStdDev: number;
+}
+
+export interface LucyDirectivesConfig {
+  systemPrompt: string;
+  riskRules: LucyRiskRules;
+  metrics: LucyIndicatorMetrics;
+  customRules: LucyCustomRule[];
+  updatedAt: string | null;
+  updatedBy: number | null;
+}
+
+export interface LucyTechnicalMetrics {
+  price: number;
+  changePct: number;
+  rsi: number | null;
+  emaFast: number | null;
+  emaSlow: number | null;
+  sma: number | null;
+  macd: { macd: number; signal: number; histogram: number } | null;
+  bollinger: { upper: number; middle: number; lower: number } | null;
+  volumeRatio: number | null;
+  suggestedStopLoss: number | null;
+  suggestedTakeProfit: number | null;
+}
+
 export interface LucySignal {
   symbol: string;
   action: "buy" | "sell" | "hold";
@@ -174,11 +226,22 @@ export interface LucySignal {
 
 export interface LucyAnalysis {
   success: boolean;
+  mode?: "local" | "remote";
+  symbol?: string;
+  interval?: string;
   signals: LucySignal[];
   patterns: string[];
   support: number;
   resistance: number;
   trend: "bullish" | "bearish" | "neutral";
+  summary?: string;
+  metrics?: LucyTechnicalMetrics;
+  appliedDirectives?: {
+    activeRules: string[];
+    defaultStopLossPct: number;
+    defaultTakeProfitPct: number;
+    minConfidence: number;
+  };
 }
 
 export interface PlanRequestRow {

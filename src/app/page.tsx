@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { getUser, setSession } from "@/lib/auth";
 import { homePath } from "@/lib/plans";
 import StarfieldBackground from "@/components/StarfieldBackground";
+import OrionMark from "@/components/OrionMark";
 import GoogleAuthButton from "@/components/GoogleAuthButton";
 import { toast } from "@/lib/toast";
 
@@ -41,14 +42,8 @@ export default function LoginPage() {
       <StarfieldBackground />
 
       <div className="relative z-10 flex w-full max-w-[360px] flex-col items-center gap-7">
-        {/* Espacio circular vacío para la imagen del logo */}
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div
-            aria-label="Espacio para logo de Orion"
-            className="h-20 w-20 rounded-full border border-white/15 bg-white/[0.03] backdrop-blur-sm shadow-[0_0_40px_rgba(240,196,60,0.12)] overflow-hidden"
-          >
-            {/* Coloca aquí la imagen circular del logo: <img src="/logo.png" alt="Orion" className="h-full w-full object-cover" /> */}
-          </div>
+        <div className="flex flex-col items-center gap-2 text-center">
+          <OrionMark className="h-24 w-24 drop-shadow-[0_0_18px_rgba(212,175,55,0.28)]" />
           <span className="text-xl font-black tracking-[0.28em] text-gold">ORION</span>
         </div>
 

@@ -80,11 +80,11 @@ export default function StarfieldBackground() {
         return {
           x: Math.random() * width,
           y: Math.random() * height,
-          r: Math.random() * 1.8 + 0.9,
+          r: Math.random() * 0.7 + 0.45,
           vx: (Math.random() - 0.5) * 0.28,
           vy: -(Math.random() * 0.25 + 0.08),
-          alpha: Math.random() * 0.5 + 0.35,
-          glow: Math.random() * 10 + 6,
+          alpha: Math.random() * 0.18 + 0.16,
+          glow: Math.random() * 3 + 2,
           isGold,
           pulsePhase: Math.random() * Math.PI * 2,
           pulseSpeed: Math.random() * 0.018 + 0.008,
@@ -221,15 +221,15 @@ export default function StarfieldBackground() {
         }
 
         const currentAlpha = Math.max(
-          0.18,
-          Math.min(0.95, p.alpha + Math.sin(p.pulsePhase) * 0.2)
+          0.1,
+          Math.min(0.38, p.alpha + Math.sin(p.pulsePhase) * 0.06)
         );
-        const rgb = p.isGold ? "245, 200, 76" : "235, 242, 255";
+        const rgb = p.isGold ? "212, 175, 55" : "210, 218, 230";
 
-        // Halo exterior suave
+        // Halo muy tenue, sin resplandor fuerte
         const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.glow);
-        grad.addColorStop(0, `rgba(${rgb}, ${(currentAlpha * 0.7).toFixed(3)})`);
-        grad.addColorStop(0.35, `rgba(${rgb}, ${(currentAlpha * 0.2).toFixed(3)})`);
+        grad.addColorStop(0, `rgba(${rgb}, ${(currentAlpha * 0.22).toFixed(3)})`);
+        grad.addColorStop(0.45, `rgba(${rgb}, ${(currentAlpha * 0.06).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${rgb}, 0)`);
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.glow, 0, Math.PI * 2);

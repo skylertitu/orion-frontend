@@ -7,6 +7,7 @@ import type {
   JupiterQuote,
   JupiterStatus,
   LucyAnalysis,
+  LucyDirectivesConfig,
   PopularIndicator,
   ServerIndicator,
   SolanaBalance,
@@ -84,7 +85,7 @@ export const indicatorsApi = {
 
 export const lucyApi = {
   health: () =>
-    request<{ alive: boolean; pending?: boolean; enabled?: boolean; reason?: string }>(
+    request<{ alive: boolean; pending?: boolean; enabled?: boolean; mode?: string; reason?: string }>(
       "/lucy/health"
     ),
   analyze: (data: {
@@ -93,6 +94,7 @@ export const lucyApi = {
     data: number[][];
     indicators?: Record<string, unknown>;
     script?: string;
+    prompt?: string;
   }) =>
     request<LucyAnalysis>("/lucy/analyze", {
       method: "POST",
@@ -100,6 +102,16 @@ export const lucyApi = {
     }),
   signals: (symbol: string) =>
     request<LucyAnalysis>(`/lucy/signals/${encodeURIComponent(symbol)}`),
+  getDirectives: () => request<LucyDirectivesConfig>("/lucy/directives"),
+  saveDirectives: (payload: Partial<LucyDirectivesConfig>) =>
+    request<LucyDirectivesConfig>("/lucy/directives", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  resetDirectives: () =>
+    request<LucyDirectivesConfig>("/lucy/directives/reset", {
+      method: "POST",
+    }),
 };
 
 export const jupiterApi = {

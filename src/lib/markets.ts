@@ -47,17 +47,26 @@ export const CRYPTO_MARKETS: OrionMarket[] = [
   { symbol: "XRPUSDT", name: "XRP", category: "crypto", base: "XRP", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "DOGEUSDT", name: "Dogecoin", category: "crypto", base: "DOGE", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "ADAUSDT", name: "Cardano", category: "crypto", base: "ADA", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "AVAXUSDT", name: "Avalanche", category: "crypto", base: "AVAX", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "LINKUSDT", name: "Chainlink", category: "crypto", base: "LINK", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "LTCUSDT", name: "Litecoin", category: "crypto", base: "LTC", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "DOTUSDT", name: "Polkadot", category: "crypto", base: "DOT", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "TRXUSDT", name: "TRON", category: "crypto", base: "TRX", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "PEPEUSDT", name: "Pepe", category: "crypto", base: "PEPE", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "SHIBUSDT", name: "Shiba Inu", category: "crypto", base: "SHIB", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "AAVEUSDT", name: "Aave", category: "crypto", base: "AAVE", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "ARBUSDT", name: "Arbitrum", category: "crypto", base: "ARB", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "OPUSDT", name: "Optimism", category: "crypto", base: "OP", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "SUIUSDT", name: "Sui", category: "crypto", base: "SUI", quote: "USDT", brokers: ["binance", "bybit"] },
-  { symbol: "TONUSDT", name: "Toncoin", category: "crypto", base: "TON", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "NEARUSDT", name: "NEAR Protocol", category: "crypto", base: "NEAR", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "APTUSDT", name: "Aptos", category: "crypto", base: "APT", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "INJUSDT", name: "Injective", category: "crypto", base: "INJ", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "ATOMUSDT", name: "Cosmos", category: "crypto", base: "ATOM", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "JUPUSDT", name: "Jupiter", category: "crypto", base: "JUP", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "RAYUSDT", name: "Raydium", category: "crypto", base: "RAY", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "WIFUSDT", name: "dogwifhat", category: "crypto", base: "WIF", quote: "USDT", brokers: ["binance", "bybit"] },
   { symbol: "BONKUSDT", name: "Bonk", category: "crypto", base: "BONK", quote: "USDT", brokers: ["binance", "bybit"] },
+  { symbol: "RENDERUSDT", name: "Render", category: "crypto", base: "RENDER", quote: "USDT", brokers: ["binance", "bybit"] },
 ];
 
 export const ALL_ORION_MARKETS: OrionMarket[] = [
@@ -81,21 +90,25 @@ export function defaultSymbolForBroker(broker: string): string {
 
 export function formatMarketPair(symbol: string): string {
   if (!symbol) return "";
-  const s = symbol.trim().toUpperCase();
-  if (s.includes("/")) return s;
+  const s = symbol.trim().toUpperCase().replace(/\//g, "");
 
   const found = ALL_ORION_MARKETS.find((m) => m.symbol === s);
-  if (found) return `${found.base}/${found.quote}`;
+  if (found) {
+    if (found.category === "crypto") return found.base;
+    if (found.category === "indices") return found.base;
+    if (found.category === "commodities") {
+      if (found.base === "XAU") return "Oro";
+      if (found.base === "XAG") return "Plata";
+      if (found.base === "WTI") return "Petróleo";
+      return found.base;
+    }
+    return found.symbol;
+  }
 
   for (const q of ["USDT", "USDC", "BUSD", "FDUSD"]) {
     if (s.endsWith(q) && s.length > q.length) {
-      return `${s.slice(0, -q.length)}/${q}`;
+      return s.slice(0, -q.length);
     }
-  }
-
-  // Forex 6 chars fallback
-  if (s.length === 6 && /^[A-Z]{6}$/.test(s)) {
-    return `${s.slice(0, 3)}/${s.slice(3)}`;
   }
 
   return s;

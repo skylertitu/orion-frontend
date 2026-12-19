@@ -94,29 +94,23 @@ export default function MarketWatchlist({
         ))}
       </div>
 
-      <div className="flex items-center gap-1 px-2 py-2">
-        <span className="flex-1" />
-        <button
-          type="button"
-          onClick={onToggleSearch}
-          aria-label="Buscar símbolo"
-          className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
-            searchOpen ? "text-gold bg-gold/10" : "text-white/40 hover:text-white"
-          }`}
-        >
-          <ModuleGlyph id="search" className="h-3.5 w-3.5" />
-        </button>
+      <div className="flex items-center gap-1 px-2 py-1.5">
+        <span className="flex-1 text-[10px] uppercase tracking-wider text-white/30">
+          Ordenar
+        </span>
         <button
           type="button"
           onClick={() => onSortChange(sortBy === "gainers" ? "watch" : "gainers")}
-          className={`h-7 w-7 text-[11px] font-bold ${sortBy === "gainers" ? "text-gold" : "text-white/40"}`}
+          title="Ordenar por mayores subidas"
+          className={`h-6 w-6 text-[11px] font-bold ${sortBy === "gainers" ? "text-gold" : "text-white/40 hover:text-white"}`}
         >
           ↑
         </button>
         <button
           type="button"
           onClick={() => onSortChange(sortBy === "losers" ? "watch" : "losers")}
-          className={`h-7 w-7 text-[11px] font-bold ${sortBy === "losers" ? "text-zinc-400" : "text-white/40"}`}
+          title="Ordenar por mayores caídas"
+          className={`h-6 w-6 text-[11px] font-bold ${sortBy === "losers" ? "text-zinc-300" : "text-white/40 hover:text-white"}`}
         >
           ↓
         </button>
@@ -216,6 +210,7 @@ function WatchRow({
       type="button"
       disabled={admin ? false : !working}
       onClick={onSelect}
+      title={pair.name}
       className={`grid w-full grid-cols-[minmax(0,1.4fr)_1fr_0.9fr] items-center gap-1 border-l-2 px-2 py-[6px] text-left text-[12px] ${
         selected ? "border-gold bg-gold/[0.07]" : "border-transparent hover:bg-white/[0.03]"
       } ${!working ? "opacity-40" : ""}`}

@@ -167,6 +167,7 @@ export default function BrokerAccountsPanel() {
   const [form, setForm] = useState(emptyForm);
   const [showPassword, setShowPassword] = useState(false);
   const [showApiSecret, setShowApiSecret] = useState(false);
+  const [mt5ManualCreds, setMt5ManualCreds] = useState(false);
   const [showTemplateAccordion, setShowTemplateAccordion] = useState(false);
   const [showTvModal, setShowTvModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -280,6 +281,7 @@ export default function BrokerAccountsPanel() {
     setForm(emptyForm);
     setShowPassword(false);
     setShowApiSecret(false);
+    setMt5ManualCreds(false);
   }
 
   function openForm(brokerId: string) {
@@ -358,35 +360,55 @@ export default function BrokerAccountsPanel() {
       return;
     }
 
-    if (form.brokerId === "mt5") {
+    if (form.brokerId === "mt5" && mt5ManualCreds) {
       if (!form.mtLogin.trim() || !form.mtPassword.trim() || !form.mtServer.trim()) {
-        toast.error("Para conectar MetaTrader 5, ingresa tu Login, Contraseña y Servidor.");
+        toast.error("Ingresa tu Login, Contraseña y Servidor de MetaTrader 5.");
         return;
       }
     }
 
     setSaving(true);
+    const useMt5Manual = form.brokerId === "mt5" && mt5ManualCreds;
     const res = await api.brokerAccounts.create({
       userId: current.id,
       brokerId: form.brokerId,
-      accountName: form.accountName.trim() || (form.brokerId === "mt5" ? "Cuenta MT5" : `${form.brokerId.toUpperCase()} Spot`),
+      accountName:
+        form.accountName.trim() ||
+        (form.brokerId === "mt5" ? "MetaTrader 5 (PC)" : `${form.brokerId.toUpperCase()} Spot`),
       accountType: form.brokerId === "mt5" ? "live" : form.accountType,
       environment: "mainnet",
-      externalRef: form.brokerId === "mt5" && form.mtLogin ? form.mtLogin.trim() : undefined,
+      externalRef: useMt5Manual && form.mtLogin ? form.mtLogin.trim() : undefined,
       isPrimary: form.isPrimary || accounts.filter((a) => a.brokerId === form.brokerId).length === 0,
       meta: {
         executionMode: "live",
-        ...(form.mtServer ? { server: form.mtServer.trim() } : {}),
+        ...(form.brokerId === "mt5"
+          ? {
+              connectionMode: useMt5Manual ? "native_credentials" : "local_terminal",
+              ...(useMt5Manual && form.mtServer ? { server: form.mtServer.trim() } : {}),
+            }
+          : {}),
       },
-      credentials: {
-        apiKey: form.apiKey.trim() || undefined,
-        apiSecret: form.brokerId === "mt5" ? form.mtPassword.trim() : (form.apiSecret.trim() || undefined),
-      },
+      credentials:
+        form.brokerId === "mt5"
+          ? useMt5Manual
+            ? { apiSecret: form.mtPassword.trim() }
+            : {}
+          : {
+              apiKey: form.apiKey.trim() || undefined,
+              apiSecret: form.apiSecret.trim() || undefined,
+            },
     });
 
-    if (res.success) {
+    if (res.success && res.data) {
       closeForm();
-      toast.success("¡Cuenta vinculada y sincronizada con éxito!");
+      if (res.data.status === "connected") {
+        toast.success("¡Cuenta conectada y verificada con éxito!");
+      } else {
+        toast.error(
+          res.data.lastError ||
+            "Cuenta guardada, pero no se pudo conectar todavía. Verifica tus credenciales o abre MetaTrader 5."
+        );
+      }
       void load();
       void checkMt5Status(false);
     } else {
@@ -1107,77 +1129,120 @@ export default function BrokerAccountsPanel() {
           </div>
 
           {form.brokerId === "mt5" ? (
-            /* Campos MT5 */
+            /* Conexión Directa a la App MetaTrader 5 de PC (Sin contraseñas) */
             <div className="space-y-3.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white">Credenciales MetaTrader 5</span>
-                <span className="text-[10px] text-emerald-400 font-mono">Conector Nativo PC</span>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-white">
+                    Enlace directo a MetaTrader 5 (PC)
+                  </span>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                    Sin contraseñas: Orion usa la sesión ya abierta en tu app de MetaTrader 5.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={checkingMt5}
+                  onClick={() => void checkMt5Status(true)}
+                  className="shrink-0 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-400 transition hover:bg-emerald-500/20 disabled:opacity-40"
+                >
+                  {checkingMt5 ? "Detectando..." : "Detectar MT5"}
+                </button>
               </div>
 
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Servidor del Broker</label>
-                <input
-                  type="text"
-                  value={form.mtServer}
-                  onChange={(e) => setForm((f) => ({ ...f, mtServer: e.target.value }))}
-                  placeholder="Ej. Exness-Real o ICMarketsSC-Live"
-                  required
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs text-white outline-none focus:border-gold"
-                />
-                {/* Popular servers suggestions chips */}
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {POPULAR_SERVERS.map((srv) => (
-                    <button
-                      key={srv}
-                      type="button"
-                      onClick={() => setForm((f) => ({ ...f, mtServer: srv }))}
-                      className="rounded-md border border-zinc-800 bg-zinc-900/80 px-2 py-0.5 text-[10px] text-zinc-400 hover:text-white hover:border-zinc-700 transition"
-                    >
-                      {srv}
-                    </button>
-                  ))}
+              {mt5Bridge && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-[11px] ${
+                    mt5Bridge.connected
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      : "border-white/10 bg-black/40 text-zinc-300"
+                  }`}
+                >
+                  {mt5Bridge.message}
                 </div>
+              )}
+
+              <ul className="space-y-1 text-[11px] text-zinc-400">
+                <li>1. Abre la aplicación <strong className="text-zinc-200">MetaTrader 5</strong> en tu PC e inicia sesión en tu broker.</li>
+                <li>2. Enciende el botón <strong className="text-emerald-400">Algo Trading</strong> (verde) en la barra superior de MT5.</li>
+                <li>3. Pulsa el botón dorado abajo: Orion se enlaza directo sin guardar tu contraseña.</li>
+              </ul>
+
+              <div className="border-t border-white/[0.07] pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setMt5ManualCreds((v) => !v)}
+                  className="text-[11px] font-medium text-zinc-500 transition hover:text-gold"
+                >
+                  {mt5ManualCreds
+                    ? "Ocultar credenciales manuales (usar enlace directo sin contraseña)"
+                    : "Avanzado: iniciar sesión en MT5 con Login, Servidor y Contraseña"}
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Número de Cuenta (Login)</label>
-                  <input
-                    type="text"
-                    value={form.mtLogin}
-                    onChange={(e) => setForm((f) => ({ ...f, mtLogin: e.target.value }))}
-                    placeholder="Ej. 1029384"
-                    required={form.executionMode === "live"}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs text-white outline-none focus:border-gold font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Contraseña Comercial</label>
-                  <div className="relative">
+              {mt5ManualCreds && (
+                <div className="space-y-3 pt-1">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Servidor del Broker</label>
                     <input
-                      type={showPassword ? "text" : "password"}
-                      value={form.mtPassword}
-                      onChange={(e) => setForm((f) => ({ ...f, mtPassword: e.target.value }))}
-                      placeholder="Contraseña comercial"
-                      required={form.executionMode === "live"}
-                      className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 pr-10 text-xs text-white outline-none focus:border-gold"
-                      autoComplete="off"
+                      type="text"
+                      value={form.mtServer}
+                      onChange={(e) => setForm((f) => ({ ...f, mtServer: e.target.value }))}
+                      placeholder="Ej. Exness-Real o ICMarketsSC-Live"
+                      required={mt5ManualCreds}
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs text-white outline-none focus:border-gold"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-2.5 top-2 text-xs text-zinc-500 hover:text-zinc-300"
-                    >
-                      {showPassword ? "Ocultar" : "Ver"}
-                    </button>
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {POPULAR_SERVERS.map((srv) => (
+                        <button
+                          key={srv}
+                          type="button"
+                          onClick={() => setForm((f) => ({ ...f, mtServer: srv }))}
+                          className="rounded-md border border-zinc-800 bg-zinc-900/80 px-2 py-0.5 text-[10px] text-zinc-400 hover:text-white hover:border-zinc-700 transition"
+                        >
+                          {srv}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Número de Cuenta (Login)</label>
+                      <input
+                        type="text"
+                        value={form.mtLogin}
+                        onChange={(e) => setForm((f) => ({ ...f, mtLogin: e.target.value }))}
+                        placeholder="Ej. 1029384"
+                        required={mt5ManualCreds}
+                        className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs text-white outline-none focus:border-gold font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Contraseña Comercial</label>
+                      <div className="relative">
+                        <input
+                          type={showPassword ? "text" : "password"}
+                          value={form.mtPassword}
+                          onChange={(e) => setForm((f) => ({ ...f, mtPassword: e.target.value }))}
+                          placeholder="Contraseña comercial"
+                          required={mt5ManualCreds}
+                          className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 pr-10 text-xs text-white outline-none focus:border-gold"
+                          autoComplete="off"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          className="absolute right-2.5 top-2 text-xs text-zinc-500 hover:text-zinc-300"
+                        >
+                          {showPassword ? "Ocultar" : "Ver"}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-
-              <p className="text-[11px] text-zinc-500">
-                • Orion inicia sesión directamente en tu terminal MetaTrader 5 instalada en Windows. Sin EAs requeridos.
-              </p>
+              )}
             </div>
           ) : (
             /* Campos Binance / Bybit REAL */
@@ -1240,7 +1305,11 @@ export default function BrokerAccountsPanel() {
               disabled={saving}
               className="rounded-xl bg-gold px-6 py-2.5 text-xs font-bold text-black hover:bg-gold/90 transition shadow-lg shadow-gold/20 disabled:opacity-40"
             >
-              {saving ? "Conectando..." : `Vincular y Conectar ${activeModalService.name}`}
+              {saving
+                ? "Conectando..."
+                : form.brokerId === "mt5" && !mt5ManualCreds
+                  ? "Enlazar directo con MetaTrader 5"
+                  : `Vincular y Conectar ${activeModalService.name}`}
             </button>
           </div>
         </form>

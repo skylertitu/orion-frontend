@@ -46,8 +46,8 @@ interface MarketOrderDrawerProps {
   isSubmittingOrder: boolean;
   onSubmitOrder: () => void;
   scripts: IndicatorScript[];
-  onToggleIndicator: (scriptId: string) => void;
-  onAddTemplateIndicator: (templateId: string) => void;
+  inspectedIndicator?: DragIndicatorPayload | null;
+  onInspectIndicator: (payload: DragIndicatorPayload) => void;
 }
 
 const BROKER_OPTIONS = [
@@ -86,8 +86,8 @@ export default function MarketOrderDrawer({
   isSubmittingOrder,
   onSubmitOrder,
   scripts,
-  onToggleIndicator,
-  onAddTemplateIndicator,
+  inspectedIndicator,
+  onInspectIndicator,
 }: MarketOrderDrawerProps) {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [indicatorQuery, setIndicatorQuery] = useState("");
@@ -177,12 +177,12 @@ export default function MarketOrderDrawer({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-[#08080a]">
       {/* Header tabs (aligned h-10 with topbar and Markets header) — ONLY 2 clean tabs */}
-      <div className="flex h-10 items-center justify-between border-b border-white/10 px-3 shrink-0">
-        <div className="flex h-full items-center gap-2">
+      <div className="flex h-10 items-center justify-between border-b border-white/10 px-2.5 shrink-0">
+        <div className="flex h-full items-center gap-1">
           <button
             type="button"
             onClick={() => onTabChange("order")}
-            className={`relative flex h-full items-center px-2.5 text-[11px] font-semibold uppercase tracking-wider transition ${
+            className={`relative flex h-full items-center px-2 text-[11px] font-semibold uppercase tracking-wider transition ${
               rightTab === "order" ? "text-white" : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
@@ -195,7 +195,7 @@ export default function MarketOrderDrawer({
           <button
             type="button"
             onClick={() => onTabChange("indicators")}
-            className={`relative flex h-full items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition ${
+            className={`relative flex h-full items-center gap-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider transition ${
               rightTab === "indicators" ? "text-white" : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
@@ -224,7 +224,7 @@ export default function MarketOrderDrawer({
       </div>
 
       {rightTab === "order" ? (
-        <div className="flex-1 overflow-y-auto scrollbar-none px-4 py-4 pr-7 space-y-5">
+        <div className="flex-1 overflow-y-auto scrollbar-none px-3.5 py-3.5 pr-7 space-y-4">
           {/* Active Pair Header */}
           <div className="flex items-start justify-between gap-2 pb-3 border-b border-white/[0.07]">
             <div>
@@ -523,14 +523,14 @@ export default function MarketOrderDrawer({
           )}
         </div>
       ) : (
-        /* INDICADORES TAB — Select or Drag & Drop onto the Chart */
-        <div className="flex-1 overflow-y-auto scrollbar-none px-4 py-4 pr-7 space-y-4">
+        /* INDICADORES TAB — Drag to apply onto chart, Click to open source code from bottom */
+        <div className="flex-1 overflow-y-auto scrollbar-none px-3.5 py-3.5 pr-8 space-y-3.5">
           <div className="space-y-1">
             <h2 className="text-xs font-bold uppercase tracking-wider text-white">
-              Indicadores de gráfica
+              Indicadores · {formatMarketPair(selectedSymbol)}
             </h2>
             <p className="text-[11px] text-zinc-500">
-              Haz clic para activar o arrastra cualquiera directo sobre la gráfica.
+              Arrastra sobre la gráfica para agregar. Haz clic para ver el código fuente.
             </p>
           </div>
 
@@ -570,73 +570,77 @@ export default function MarketOrderDrawer({
             )}
           </div>
 
-          {/* Indicator list (draggable + 1-click toggle) */}
+          {/* Indicator list (drag-only to apply on chart, click to view/edit source code at bottom) */}
           {indicatorCatalog.length === 0 ? (
             <p className="py-6 text-center text-xs text-zinc-500">
               No se encontraron indicadores para “{indicatorQuery}”.
             </p>
           ) : (
             <div className="divide-y divide-white/[0.06]">
-              {indicatorCatalog.map((item) => (
-                <div
-                  key={`${item.kind}-${item.id}`}
-                  draggable={!item.blocked}
-                  onDragStart={(e) => startDrag(e, { kind: item.kind, id: item.id })}
-                  onClick={() => {
-                    if (item.blocked) return;
-                    if (item.kind === "script") onToggleIndicator(item.id);
-                    else onAddTemplateIndicator(item.id);
-                  }}
-                  title={
-                    item.blocked
-                      ? "Indicador bloqueado"
-                      : item.enabled
-                        ? "Clic para quitar de la gráfica"
-                        : "Clic o arrastra a la gráfica para aplicar"
-                  }
-                  className={`group flex items-center justify-between gap-2.5 py-2.5 transition ${
-                    item.blocked ? "opacity-40 cursor-not-allowed" : "cursor-grab active:cursor-grabbing hover:bg-white/[0.02]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {/* Subtle drag grip icon */}
-                    <svg
-                      className="h-3.5 w-3.5 shrink-0 text-zinc-600 transition group-hover:text-zinc-400"
-                      viewBox="0 0 16 16"
-                      fill="currentColor"
-                    >
-                      <circle cx="5.5" cy="4" r="1.1" />
-                      <circle cx="10.5" cy="4" r="1.1" />
-                      <circle cx="5.5" cy="8" r="1.1" />
-                      <circle cx="10.5" cy="8" r="1.1" />
-                      <circle cx="5.5" cy="12" r="1.1" />
-                      <circle cx="10.5" cy="12" r="1.1" />
-                    </svg>
-                    <div className="min-w-0">
-                      <div
-                        className={`truncate text-xs font-semibold ${
-                          item.enabled ? "text-gold" : "text-zinc-200 group-hover:text-white"
-                        }`}
-                      >
-                        {item.name}
-                      </div>
-                      <div className="text-[10px] text-zinc-500">{item.categoryLabel}</div>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`shrink-0 text-[10px] font-semibold uppercase tracking-wider ${
+              {indicatorCatalog.map((item) => {
+                const isInspected =
+                  inspectedIndicator?.kind === item.kind && inspectedIndicator?.id === item.id;
+                return (
+                  <div
+                    key={`${item.kind}-${item.id}`}
+                    draggable={!item.blocked}
+                    onDragStart={(e) => startDrag(e, { kind: item.kind, id: item.id })}
+                    onClick={() => onInspectIndicator({ kind: item.kind, id: item.id })}
+                    title={
                       item.blocked
-                        ? "text-red-400"
-                        : item.enabled
-                          ? "text-emerald-400"
-                          : "text-zinc-500 group-hover:text-gold"
+                        ? "Indicador bloqueado"
+                        : "Arrastra a la gráfica para aplicar · Clic para ver código fuente"
+                    }
+                    className={`group flex items-center justify-between gap-2.5 py-2.5 transition ${
+                      item.blocked
+                        ? "opacity-40 cursor-not-allowed"
+                        : isInspected
+                          ? "cursor-grab bg-gold/[0.06] -mx-2 px-2 rounded-lg active:cursor-grabbing"
+                          : "cursor-grab active:cursor-grabbing hover:bg-white/[0.02]"
                     }`}
                   >
-                    {item.blocked ? "Bloqueado" : item.enabled ? "Activo" : "+ Añadir"}
-                  </span>
-                </div>
-              ))}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {/* Subtle drag grip icon */}
+                      <svg
+                        className="h-3.5 w-3.5 shrink-0 text-zinc-600 transition group-hover:text-zinc-400"
+                        viewBox="0 0 16 16"
+                        fill="currentColor"
+                      >
+                        <circle cx="5.5" cy="4" r="1.1" />
+                        <circle cx="10.5" cy="4" r="1.1" />
+                        <circle cx="5.5" cy="8" r="1.1" />
+                        <circle cx="10.5" cy="8" r="1.1" />
+                        <circle cx="5.5" cy="12" r="1.1" />
+                        <circle cx="10.5" cy="12" r="1.1" />
+                      </svg>
+                      <div className="min-w-0">
+                        <div
+                          className={`truncate text-xs font-semibold ${
+                            item.enabled || isInspected
+                              ? "text-gold"
+                              : "text-zinc-200 group-hover:text-white"
+                          }`}
+                        >
+                          {item.name}
+                        </div>
+                        <div className="text-[10px] text-zinc-500">{item.categoryLabel}</div>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`shrink-0 text-[10px] font-semibold uppercase tracking-wider ${
+                        item.blocked
+                          ? "text-red-400"
+                          : item.enabled
+                            ? "text-emerald-400"
+                            : "text-zinc-500 group-hover:text-gold"
+                      }`}
+                    >
+                      {item.blocked ? "Bloqueado" : item.enabled ? "Activo" : "Arrastrar"}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
 

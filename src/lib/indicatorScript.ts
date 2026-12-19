@@ -510,8 +510,15 @@ type WorkerJob = {
 };
 
 let indicatorWorker: Worker | null = null;
+let workerWarmedUp = false;
 let workerSeq = 0;
 const workerJobs = new Map<number, WorkerJob>();
+
+function resetIndicatorWorker(): void {
+  indicatorWorker?.terminate();
+  indicatorWorker = null;
+  workerWarmedUp = false;
+}
 
 function getIndicatorWorker(): Worker | null {
   if (typeof window === "undefined" || typeof Worker === "undefined") return null;
@@ -519,6 +526,7 @@ function getIndicatorWorker(): Worker | null {
   try {
     indicatorWorker = new Worker(new URL("./indicator.worker.ts", import.meta.url), { type: "module" });
     indicatorWorker.onmessage = (event: MessageEvent) => {
+      workerWarmedUp = true;
       const { id, results, error } = event.data as {
         id: number;
         results?: ScriptResult[];
@@ -535,8 +543,7 @@ function getIndicatorWorker(): Worker | null {
         job.reject(new Error("El aislador de indicadores falló"));
       }
       workerJobs.clear();
-      indicatorWorker?.terminate();
-      indicatorWorker = null;
+      resetIndicatorWorker();
     };
     return indicatorWorker;
   } catch {
@@ -562,17 +569,25 @@ export async function runIndicatorScriptsSandboxed(
   scripts: IndicatorScript[],
   bars: IndicatorBar[]
 ): Promise<ScriptResult[]> {
+  if (!scripts.length || !bars.length) return [];
+
   const worker = getIndicatorWorker();
   if (!worker) {
     return sandboxFailure(scripts, "No se pudo aislar la ejecución de indicadores");
   }
   const id = ++workerSeq;
+  // Primera carga en dev (Next.js compila el worker bajo demanda) necesita margen mayor; luego 4.5s
+  const timeoutMs = workerWarmedUp ? 4500 : 12000;
   try {
     return await new Promise<ScriptResult[]>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         workerJobs.delete(id);
+        // Si un script realmente quedó colgado, reiniciar el worker para no bloquear ejecuciones futuras
+        if (workerWarmedUp) {
+          resetIndicatorWorker();
+        }
         reject(new Error("El indicador tardó demasiado"));
-      }, 2500);
+      }, timeoutMs);
       workerJobs.set(id, {
         resolve: (results) => {
           window.clearTimeout(timer);
