@@ -131,18 +131,20 @@ export function deskNavHrefs(user: PlanBearer): string[] {
 
 export function deskMenuHrefs(user: PlanBearer): string[] {
   if (!user) return [];
+  const base = hasCapability(user, "wallets") ? [...deskNavHrefs(user), "/tesoreria"] : deskNavHrefs(user);
   if (isSuperAdmin(user)) {
-    return [...deskNavHrefs(user), "/admin", "/superadmin", "/suscripcion", "/planes", "/ajustes", "/perfil"];
+    return [...base, "/admin", "/superadmin", "/suscripcion", "/planes", "/ajustes", "/perfil"];
   }
   if (isStaff(user)) {
-    return [...deskNavHrefs(user), "/admin", "/suscripcion", "/planes", "/ajustes", "/perfil"];
+    return [...base, "/admin", "/suscripcion", "/planes", "/ajustes", "/perfil"];
   }
-  return [...deskNavHrefs(user), "/suscripcion", "/planes", "/ajustes", "/perfil"];
+  return [...base, "/suscripcion", "/planes", "/ajustes", "/perfil"];
 }
 
 export function canAccessPath(user: PlanBearer, href: string): boolean {
   if (!user) return false;
   if (href === "/perfil" || href === "/ajustes" || href === "/planes" || href === "/suscripcion") return true;
+  if (href === "/tesoreria") return hasCapability(user, "wallets");
   if (href === "/dashboard") return isStaff(user);
   if (href === "/admin") return isStaff(user);
   if (href === "/superadmin") return isSuperAdmin(user);
@@ -169,7 +171,7 @@ export function canAccessPath(user: PlanBearer, href: string): boolean {
 }
 
 export const PLAN_DENIED: Partial<Record<PlanCapability, string>> = {
-  wallets: "Conecta Phantom o Solflare desde Cuentas (plan Señales o Analista).",
+  wallets: "Conecta Phantom o Solflare desde Tesorería (plan Señales o Analista).",
   lucy_chat: "El chat de Lucy está incluido desde el plan Gratis.",
   lucy_signals:
     "Las señales y la ayuda de trading de Lucy van en el plan Señales o Analista.",

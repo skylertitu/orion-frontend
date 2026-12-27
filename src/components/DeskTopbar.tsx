@@ -248,6 +248,15 @@ export default function DeskTopbar() {
                 onClick={() => setRightOpen(false)}
               />
             )}
+            {canAccessPath(user, "/tesoreria") && (
+              <DrawerLink
+                href="/tesoreria"
+                icon="wallet"
+                label="Tesorería"
+                active={pathname === "/tesoreria"}
+                onClick={() => setRightOpen(false)}
+              />
+            )}
             {isAdmin && (
               <DrawerLink
                 href="/admin"

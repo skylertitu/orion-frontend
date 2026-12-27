@@ -765,27 +765,31 @@ export default function BrokerAccountsPanel() {
           </section>
 
           {filteredFutureServices.length > 0 && (
-            <section className="space-y-2.5">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            <section className="space-y-2">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
                 Próximas integraciones
               </h3>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 {filteredFutureServices.map((srv) => (
                   <div
                     key={srv.id}
-                    className="flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.01] p-3.5 opacity-75 transition hover:opacity-100"
+                    className="flex items-center justify-between gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.015] px-3 py-2.5 opacity-80 transition hover:border-white/12 hover:opacity-100"
                   >
-                    <div className="mb-3 flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-lg border font-black text-[11px] tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-black tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
                         style={{ color: srv.accentColor }}
                       >
                         {srv.iconText}
                       </div>
-                      <span className="text-[10px] font-semibold text-gold/80">Próximamente</span>
+                      <div className="min-w-0">
+                        <h4 className="truncate text-xs font-semibold text-zinc-200">{srv.name}</h4>
+                        <p className="truncate text-[10px] text-zinc-500">{srv.category}</p>
+                      </div>
                     </div>
-                    <h4 className="text-xs font-semibold text-zinc-200">{srv.name}</h4>
-                    <p className="mt-0.5 text-[11px] text-zinc-500">{srv.category}</p>
+                    <span className="shrink-0 rounded-full border border-gold/20 bg-gold/[0.06] px-2 py-0.5 text-[9px] font-semibold text-gold/80">
+                      Pronto
+                    </span>
                   </div>
                 ))}
               </div>

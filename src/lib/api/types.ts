@@ -23,7 +23,7 @@ export interface TradeOrderRecord {
   quantity: number | null;
   lot: number | null;
   ticket: string | null;
-  status: "open" | "closed" | "failed";
+  status: "open" | "closed" | "failed" | "pending";
   entryPrice: number;
   exitPrice: number | null;
   pnlPct: number | null;

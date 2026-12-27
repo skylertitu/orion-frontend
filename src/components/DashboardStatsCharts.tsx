@@ -166,14 +166,9 @@ export default function DashboardStatsCharts({
       : curveGeo.coords[curveGeo.coords.length - 1];
 
   return (
-    <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* GRÁFICA PRINCIPAL DE ESTADÍSTICAS (8 columnas) */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#080a10]/85 p-5 backdrop-blur-xl lg:col-span-8">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/50 to-transparent"
-        />
-
+    <section className="grid grid-cols-1 gap-8 border-b border-white/[0.08] pb-8 lg:grid-cols-12">
+      {/* GRÁFICA PRINCIPAL DE ESTADÍSTICAS (8 columnas, sin contenedor pesado) */}
+      <div className="min-w-0 lg:col-span-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -462,13 +457,8 @@ export default function DashboardStatsCharts({
         )}
       </div>
 
-      {/* PANEL DERECHO: ANILLO RADIAL DE EFECTIVIDAD Y MÉTRICAS DE RENDIMIENTO (4 columnas) */}
-      <div className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.08] bg-[#080a10]/85 p-5 backdrop-blur-xl lg:col-span-4">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/40 to-transparent"
-        />
-
+      {/* PANEL DERECHO: ANILLO RADIAL DE EFECTIVIDAD Y MÉTRICAS DE RENDIMIENTO (4 columnas, separado por línea fina) */}
+      <div className="flex min-w-0 flex-col justify-between border-t border-white/[0.08] pt-6 lg:col-span-4 lg:border-t-0 lg:border-l lg:border-white/[0.08] lg:pt-0 lg:pl-8">
         <div className="flex items-center justify-between">
           <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-zinc-200">
             Rendimiento
