@@ -23,16 +23,16 @@ export default function AuthHero() {
           multi-broker.
         </h1>
         <p className="text-sm text-zinc-400 leading-relaxed pt-2">
-          Conecta Binance, Bybit o MetaTrader, opera en DEMO o REAL y activa
-          estrategias del worker. Lucy te ayuda por chat; las señales automáticas
+          Conecta Binance, Bybit o MetaTrader, ejecuta en tiempo real y activa
+          estrategias del puente 24/7. Lucy te ayuda por chat; las señales automáticas
           llegan con el plan Señales o Analista.
         </p>
       </div>
 
       <div className="relative z-10 grid grid-cols-3 gap-4 pt-8">
         <div className="rounded-2xl border border-zinc-800/80 bg-[#111726]/80 p-4 backdrop-blur-md">
-          <div className="text-xl font-black text-gold">DEMO / REAL</div>
-          <div className="text-xs text-zinc-500 font-medium mt-0.5">Modo por cuenta</div>
+          <div className="text-xl font-black text-gold">24 / 7</div>
+          <div className="text-xs text-zinc-500 font-medium mt-0.5">Puente automático</div>
         </div>
         <div className="rounded-2xl border border-zinc-800/80 bg-[#111726]/80 p-4 backdrop-blur-md">
           <div className="text-xl font-black text-white">3</div>

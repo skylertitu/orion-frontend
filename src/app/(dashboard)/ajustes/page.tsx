@@ -47,7 +47,7 @@ export default function AjustesPage() {
     if (res.success && res.data) updateUserInSession(res.data);
   }
 
-  async function useLocation() {
+  async function applyDetectedLocation() {
     setLocBusy(true);
     try {
       const detected = await detectLocation(locale);
@@ -121,7 +121,7 @@ export default function AjustesPage() {
         {locLabel && <p className="mb-3 text-sm text-white">{locLabel}</p>}
         <button
           type="button"
-          onClick={() => void useLocation()}
+          onClick={() => void applyDetectedLocation()}
           disabled={locBusy}
           className="rounded-xl border border-gold/40 px-4 py-2 text-xs font-bold uppercase text-gold disabled:opacity-50"
         >

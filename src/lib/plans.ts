@@ -125,24 +125,26 @@ export function deskNavHrefs(user: PlanBearer): string[] {
   }
   if (hasCapability(user, "lucy_signals")) links.push("/senales");
   if (hasCapability(user, "strategies_auto")) links.push("/estrategias");
-  if (hasCapability(user, "broker_accounts") || hasCapability(user, "wallets")) links.push("/cuentas");
+  links.push("/cuentas");
   return links;
 }
 
 export function deskMenuHrefs(user: PlanBearer): string[] {
   if (!user) return [];
+  const base = hasCapability(user, "wallets") ? [...deskNavHrefs(user), "/tesoreria"] : deskNavHrefs(user);
   if (isSuperAdmin(user)) {
-    return [...deskNavHrefs(user), "/admin", "/superadmin", "/planes", "/ajustes", "/perfil"];
+    return [...base, "/admin", "/superadmin", "/suscripcion", "/planes", "/ajustes", "/perfil"];
   }
   if (isStaff(user)) {
-    return [...deskNavHrefs(user), "/admin", "/planes", "/ajustes", "/perfil"];
+    return [...base, "/admin", "/suscripcion", "/planes", "/ajustes", "/perfil"];
   }
-  return [...deskNavHrefs(user), "/planes", "/ajustes", "/perfil"];
+  return [...base, "/suscripcion", "/planes", "/ajustes", "/perfil"];
 }
 
 export function canAccessPath(user: PlanBearer, href: string): boolean {
   if (!user) return false;
-  if (href === "/perfil" || href === "/ajustes" || href === "/planes") return true;
+  if (href === "/perfil" || href === "/ajustes" || href === "/planes" || href === "/suscripcion") return true;
+  if (href === "/tesoreria") return hasCapability(user, "wallets");
   if (href === "/dashboard") return isStaff(user);
   if (href === "/admin") return isStaff(user);
   if (href === "/superadmin") return isSuperAdmin(user);
@@ -162,14 +164,14 @@ export function canAccessPath(user: PlanBearer, href: string): boolean {
       hasCapability(user, "lucy_control")
     );
   }
-  if (href === "/cuentas") {
-    return hasCapability(user, "broker_accounts") || hasCapability(user, "wallets");
+  if (href === "/cuentas" || href === "/conexiones") {
+    return true;
   }
   return true;
 }
 
 export const PLAN_DENIED: Partial<Record<PlanCapability, string>> = {
-  wallets: "Conecta Phantom o Solflare desde Cuentas (plan Señales o Analista).",
+  wallets: "Conecta Phantom o Solflare desde Tesorería (plan Señales o Analista).",
   lucy_chat: "El chat de Lucy está incluido desde el plan Gratis.",
   lucy_signals:
     "Las señales y la ayuda de trading de Lucy van en el plan Señales o Analista.",

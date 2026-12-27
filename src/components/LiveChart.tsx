@@ -13,7 +13,7 @@ import {
 } from 'lightweight-charts';
 import { parseKlines } from '@/components/MarketChart';
 import { toast } from '@/lib/toast';
-import { fetchMarketKlines } from '@/lib/binance';
+import { BINANCE_WS_URLS, fetchMarketKlines } from '@/lib/binance';
 import { MT_CANDLE_OPTIONS, MT_CHART_THEME, mtChartOptions } from '@/lib/chartTheme';
 import {
   applyScriptIndicators,
@@ -33,6 +33,7 @@ import {
 import { persistIndicatorScripts } from '@/lib/indicatorSync';
 import { loadChartPrefs, saveChartPrefs, type ChartStyle } from '@/lib/chartPrefs';
 import {
+  DRAWING_COLORS,
   DrawingPrimitive,
   hitTestDrawing,
   loadChartDrawings,
@@ -48,6 +49,7 @@ interface LiveChartProps {
   height?: number;
   scripts?: IndicatorScript[];
   onScriptsChange?: (next: IndicatorScript[]) => void;
+  onInspectScript?: (scriptId: string) => void;
   onScriptResults?: (results: ScriptResult[]) => void;
   adminTools?: boolean;
   fill?: boolean;
@@ -65,16 +67,35 @@ export const CHART_INTERVALS = [
 const INTERVALS = CHART_INTERVALS;
 
 const DRAW_TOOLS: { id: DrawingTool; label: string; hint: string }[] = [
-  { id: 'cursor', label: 'Navegar', hint: 'Mover la gráfica, elegir un dibujo y borrarlo' },
-  { id: 'hline', label: 'Nivel', hint: 'Soporte / resistencia' },
-  { id: 'trend', label: 'Tendencia', hint: 'Línea de tendencia' },
-  { id: 'fib', label: 'Fib', hint: 'Retroceso Fibonacci' },
-  { id: 'rect', label: 'Zona', hint: 'Zona rectangular' },
+  { id: 'cursor', label: 'Navegar', hint: 'Navegar, seleccionar y editar trazos (Esc)' },
+  { id: 'hline', label: 'Nivel', hint: 'Línea horizontal (Soporte / Resistencia)' },
+  { id: 'vline', label: 'Vertical', hint: 'Línea vertical (Sesión / Evento)' },
+  { id: 'trend', label: 'Tendencia', hint: 'Línea de tendencia (2 puntos)' },
+  { id: 'ray', label: 'Rayo', hint: 'Rayo extendido infinito (2 puntos)' },
+  { id: 'channel', label: 'Canal', hint: 'Canal paralelo con línea media (2 puntos)' },
+  { id: 'fib', label: 'Fib', hint: 'Retroceso de Fibonacci (2 puntos)' },
+  { id: 'rect', label: 'Zona', hint: 'Rectángulo / Order Block / Liquidez' },
+  { id: 'arrow', label: 'Flecha', hint: 'Flecha direccional para señalar rupturas' },
+  { id: 'long', label: 'Long R:R', hint: 'Proyección Posición Larga (TP / SL / R:R)' },
+  { id: 'short', label: 'Short R:R', hint: 'Proyección Posición Corta (TP / SL / R:R)' },
+  { id: 'measure', label: 'Regla', hint: 'Medir distancia en precio, % y tiempo' },
+  { id: 'text', label: 'Texto', hint: 'Anotación / etiqueta de texto (1 clic)' },
 ];
 
-const POLL_MS = 3000;
+const ONE_CLICK_TOOLS = new Set<DrawingTool>(['hline', 'vline', 'text']);
+
+const POLL_MS = 12000;
 const HISTORY_LIMIT = 1000;
 const VISIBLE_BARS = 180;
+
+function priceFormatFor(price: number): { type: 'price'; precision: number; minMove: number } {
+  if (!Number.isFinite(price) || price <= 0) return { type: 'price', precision: 2, minMove: 0.01 };
+  if (price < 0.0001) return { type: 'price', precision: 8, minMove: 0.00000001 };
+  if (price < 0.01) return { type: 'price', precision: 6, minMove: 0.000001 };
+  if (price < 1) return { type: 'price', precision: 5, minMove: 0.00001 };
+  if (price < 50) return { type: 'price', precision: 4, minMove: 0.0001 };
+  return { type: 'price', precision: 2, minMove: 0.01 };
+}
 
 function toChartTime(ms: number): UTCTimestamp {
   const sec = ms > 1_000_000_000_000 ? Math.floor(ms / 1000) : ms;
@@ -88,6 +109,7 @@ export default function LiveChart({
   fill = false,
   scripts: scriptsProp,
   onScriptsChange,
+  onInspectScript,
   onScriptResults,
   adminTools = false,
 }: LiveChartProps) {
@@ -124,6 +146,9 @@ export default function LiveChart({
   const [readouts, setReadouts] = useState<{ title: string; value: number; up?: boolean }[]>([]);
   const [errorIds, setErrorIds] = useState<Record<string, string>>({});
   const [drawTool, setDrawTool] = useState<DrawingTool>('cursor');
+  const [drawColor, setDrawColor] = useState<string>(DRAWING_COLORS[0].value);
+  const [colorMenuOpen, setColorMenuOpen] = useState(false);
+  const [drawingsHidden, setDrawingsHidden] = useState(false);
   const [chartStyle, setChartStyle] = useState<ChartStyle>('candles');
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
   const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
@@ -131,10 +156,13 @@ export default function LiveChart({
   const dismissedRef = useRef(new Set<string>());
   const errorSigRef = useRef('');
   const paintGenRef = useRef(0);
+  const paintDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drawToolRef = useRef<DrawingTool>('cursor');
+  const drawColorRef = useRef<string>(DRAWING_COLORS[0].value);
+  const drawingsHiddenRef = useRef<boolean>(false);
   const pendingPointRef = useRef<DrawingPoint | null>(null);
   const drawingsRef = useRef<ChartDrawing[]>([]);
-  const adminToolsRef = useRef(adminTools);
+  const adminToolsRef = useRef(true);
   const chartStyleRef = useRef<ChartStyle>('candles');
   const selectedDrawingIdRef = useRef<string | null>(null);
   const intervalRef = useRef(interval);
@@ -142,8 +170,10 @@ export default function LiveChart({
   const loadingOlderRef = useRef(false);
   const noMoreHistoryRef = useRef(false);
   drawToolRef.current = drawTool;
+  drawColorRef.current = drawColor;
+  drawingsHiddenRef.current = drawingsHidden;
   drawingsRef.current = drawings;
-  adminToolsRef.current = adminTools;
+  adminToolsRef.current = true;
   chartStyleRef.current = chartStyle;
   selectedDrawingIdRef.current = selectedDrawingId;
   intervalRef.current = interval;
@@ -161,13 +191,29 @@ export default function LiveChart({
     setLocalScripts(loadIndicatorScripts());
   }, [scriptsProp]);
 
-  const paintIndicators = useCallback(() => {
+  const runPaintIndicatorsNow = useCallback(() => {
     const chart = chartRef.current;
     if (!chart) return;
     const gen = ++paintGenRef.current;
     const sorted = [...candlesRef.current.values()].sort((a, b) => a.time - b.time);
-    const scriptsNow = scriptsRef.current;
-    void runIndicatorScriptsSandboxed(scriptsNow, sorted).then((all) => {
+    const activeScripts = scriptsRef.current.filter((s) => s.enabled && !s.blocked);
+
+    if (activeScripts.length === 0 || sorted.length === 0) {
+      applyScriptIndicators(chart, sorted, [], bagRef.current, candleRef.current);
+      setExtra(0);
+      if (fillRef.current && containerRef.current) {
+        chart.applyOptions({ height: Math.max(240, containerRef.current.clientHeight) });
+      } else {
+        chart.applyOptions({ height });
+      }
+      setReadouts([]);
+      setErrorIds({});
+      errorSigRef.current = '';
+      onResultsRef.current?.([]);
+      return;
+    }
+
+    void runIndicatorScriptsSandboxed(activeScripts, sorted).then((all) => {
       if (gen !== paintGenRef.current) return;
       const liveChart = chartRef.current;
       if (!liveChart) return;
@@ -207,6 +253,20 @@ export default function LiveChart({
     });
   }, [height]);
 
+  const paintIndicators = useCallback(() => {
+    if (paintDebounceRef.current) clearTimeout(paintDebounceRef.current);
+    paintDebounceRef.current = setTimeout(() => {
+      paintDebounceRef.current = null;
+      runPaintIndicatorsNow();
+    }, 120);
+  }, [runPaintIndicatorsNow]);
+
+  useEffect(() => {
+    return () => {
+      if (paintDebounceRef.current) clearTimeout(paintDebounceRef.current);
+    };
+  }, []);
+
   const paintChart = useCallback(
     (fit = false) => {
       if (!candleRef.current || !volumeRef.current) return false;
@@ -239,6 +299,9 @@ export default function LiveChart({
 
       const last = sorted[sorted.length - 1];
       const anchor = sorted[Math.max(0, sorted.length - VISIBLE_BARS)];
+      const pf = priceFormatFor(last.close);
+      candleRef.current.applyOptions({ priceFormat: pf });
+      lineRef.current?.applyOptions({ priceFormat: pf });
       lastBarTimeRef.current = toChartTime(last.time) as number;
       setOhlc({ open: last.open, high: last.high, low: last.low, close: last.close });
       setChangePct(anchor.open ? ((last.close - anchor.open) / anchor.open) * 100 : 0);
@@ -304,7 +367,7 @@ export default function LiveChart({
       visible: chartStyleRef.current === 'candles',
     });
     const line = chart.addSeries(LineSeries, {
-      color: '#d4a843',
+      color: '#14b8a6',
       lineWidth: 2,
       lastValueVisible: true,
       priceLineVisible: true,
@@ -350,19 +413,19 @@ export default function LiveChart({
       setSelectedDrawingId(selectedId);
       selectedDrawingIdRef.current = selectedId;
       saveChartDrawings(symbolRef.current, next);
-      drawingsLayer.setDrawings(next, null, selectedId);
+      drawingsLayer.setDrawings(next, null, selectedId, drawingsHiddenRef.current);
     };
 
     const onClick = (param: MouseEventParams) => {
-      if (!adminToolsRef.current) return;
       const tool = drawToolRef.current;
       if (!param.point) return;
 
       if (tool === 'cursor') {
+        if (drawingsHiddenRef.current) return;
         const hit = hitTestDrawing(chart, candles, drawingsRef.current, param.point.x, param.point.y);
         setSelectedDrawingId(hit?.id ?? null);
         selectedDrawingIdRef.current = hit?.id ?? null;
-        drawingsLayer.setDrawings(drawingsRef.current, null, hit?.id ?? null);
+        drawingsLayer.setDrawings(drawingsRef.current, null, hit?.id ?? null, drawingsHiddenRef.current);
         return;
       }
 
@@ -371,9 +434,33 @@ export default function LiveChart({
       if (price == null || time == null) return;
       const point: DrawingPoint = { time, price };
 
-      if (tool === 'hline') {
-        const created: ChartDrawing = { id: `d_${Date.now()}`, type: 'hline', p1: point, color: '#d4af37' };
-        persistDrawings([...drawingsRef.current, created], null);
+      if (drawingsHiddenRef.current) {
+        drawingsHiddenRef.current = false;
+        setDrawingsHidden(false);
+      }
+
+      if (tool === 'hline' || tool === 'vline') {
+        const created: ChartDrawing = {
+          id: `d_${Date.now()}`,
+          type: tool,
+          p1: point,
+          color: drawColorRef.current,
+        };
+        persistDrawings([...drawingsRef.current, created], created.id);
+        return;
+      }
+
+      if (tool === 'text') {
+        const note = window.prompt('Texto de la anotación en la gráfica (ej. BOS, Liquidez, Entrada):', '');
+        if (!note || !note.trim()) return;
+        const created: ChartDrawing = {
+          id: `d_${Date.now()}`,
+          type: 'text',
+          p1: point,
+          color: drawColorRef.current,
+          text: note.trim(),
+        };
+        persistDrawings([...drawingsRef.current, created], created.id);
         return;
       }
 
@@ -387,29 +474,44 @@ export default function LiveChart({
         type: tool,
         p1: pendingPointRef.current,
         p2: point,
-        color: tool === 'fib' ? '#d4af37' : tool === 'rect' ? '#71717a' : '#a1a1aa',
+        color:
+          tool === 'long'
+            ? '#10b981'
+            : tool === 'short'
+              ? '#ef4444'
+              : drawColorRef.current,
       };
       pendingPointRef.current = null;
-      persistDrawings([...drawingsRef.current, created], null);
+      persistDrawings([...drawingsRef.current, created], created.id);
     };
 
     const onMove = (param: MouseEventParams) => {
       const tool = drawToolRef.current;
       const start = pendingPointRef.current;
-      if (!start || tool === 'cursor' || tool === 'hline' || !param.point) {
-        drawingsLayer.setDrawings(drawingsRef.current, null, selectedDrawingIdRef.current);
+      if (!start || tool === 'cursor' || ONE_CLICK_TOOLS.has(tool) || !param.point) {
+        drawingsLayer.setDrawings(
+          drawingsRef.current,
+          null,
+          selectedDrawingIdRef.current,
+          drawingsHiddenRef.current
+        );
         return;
       }
       const price = candles.coordinateToPrice(param.point.y);
       const time = (param.time ?? start.time) as UTCTimestamp | null;
       if (price == null || time == null) return;
-      drawingsLayer.setDrawings(drawingsRef.current, {
-        id: 'preview',
-        type: tool,
-        p1: start,
-        p2: { time, price },
-        color: '#d4a843',
-      }, selectedDrawingIdRef.current);
+      drawingsLayer.setDrawings(
+        drawingsRef.current,
+        {
+          id: 'preview',
+          type: tool,
+          p1: start,
+          p2: { time, price },
+          color: drawColorRef.current,
+        },
+        selectedDrawingIdRef.current,
+        drawingsHiddenRef.current
+      );
     };
 
     const onVisibleRange = () => {
@@ -440,12 +542,22 @@ export default function LiveChart({
 
   useEffect(() => {
     let cancelled = false;
+    let ws: WebSocket | null = null;
+    let wsConnected = false;
+    let wsIdx = 0;
+    let wsReconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let indicatorThrottleTimer: ReturnType<typeof setTimeout> | undefined;
+    let anchorOpen = 0;
+
     candlesRef.current.clear();
     lastBarTimeRef.current = null;
     noMoreHistoryRef.current = false;
     setAtHistoryStart(false);
     setLoading(true);
     setLive(false);
+
+    // Restablecer auto-escala del eje Y al cambiar de símbolo o temporalidad
+    chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
 
     function oldestMs(): number | null {
       let min: number | null = null;
@@ -457,10 +569,118 @@ export default function LiveChart({
 
     function showRecent() {
       const n = candlesRef.current.size;
+      const sorted = [...candlesRef.current.values()].sort((a, b) => a.time - b.time);
+      const anchor = sorted[Math.max(0, sorted.length - VISIBLE_BARS)];
+      anchorOpen = anchor?.open || 0;
+      chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
       chartRef.current?.timeScale().setVisibleLogicalRange({
         from: Math.max(0, n - VISIBLE_BARS),
         to: n + 8,
       });
+    }
+
+    function applyRealtimeBar(bar: ChartBar, isFinal: boolean) {
+      if (cancelled || !candleRef.current || !volumeRef.current) return;
+      const chartTime = toChartTime(bar.time);
+      const lastTime = lastBarTimeRef.current;
+
+      // Esperar a que cargue el historial inicial y no emitir tiempos anteriores al último
+      if (lastTime == null || (chartTime as number) < lastTime) return;
+
+      candlesRef.current.set(bar.time, bar);
+      lastBarTimeRef.current = chartTime as number;
+
+      try {
+        candleRef.current.update({
+          time: chartTime,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+        });
+        lineRef.current?.update({
+          time: chartTime,
+          value: bar.close,
+        });
+        volumeRef.current.update({
+          time: chartTime,
+          value: bar.volume,
+          color: bar.close >= bar.open ? MT_CHART_THEME.volumeUp : MT_CHART_THEME.volumeDown,
+        });
+      } catch {
+        // Si Lightweight Charts detecta un desfase puntual, repintamos limpio
+        paintChart(false);
+      }
+
+      setOhlc({ open: bar.open, high: bar.high, low: bar.low, close: bar.close });
+      if (anchorOpen > 0) {
+        setChangePct(((bar.close - anchorOpen) / anchorOpen) * 100);
+      }
+      setLive(true);
+
+      if (isFinal) {
+        if (indicatorThrottleTimer) {
+          clearTimeout(indicatorThrottleTimer);
+          indicatorThrottleTimer = undefined;
+        }
+        paintIndicators();
+      } else if (!indicatorThrottleTimer) {
+        indicatorThrottleTimer = setTimeout(() => {
+          indicatorThrottleTimer = undefined;
+          if (!cancelled) paintIndicators();
+        }, 2500);
+      }
+    }
+
+    function connectKlineWs() {
+      if (cancelled) return;
+      const upper = symbol.trim().toUpperCase();
+      if (!upper.endsWith('USDT')) return;
+
+      const base = BINANCE_WS_URLS[wsIdx % BINANCE_WS_URLS.length];
+      const stream = `${upper.toLowerCase()}@kline_${interval}`;
+      const socket = new WebSocket(`${base}?streams=${stream}`);
+      ws = socket;
+
+      socket.onopen = () => {
+        if (cancelled) return;
+        wsConnected = true;
+        setLive(true);
+      };
+
+      socket.onmessage = (event) => {
+        if (cancelled) return;
+        try {
+          const parsed = JSON.parse(event.data);
+          const payload = parsed?.data ?? parsed;
+          const k = payload?.k;
+          if (!k || typeof k.t !== 'number') return;
+          applyRealtimeBar(
+            {
+              time: k.t,
+              open: parseFloat(k.o),
+              high: parseFloat(k.h),
+              low: parseFloat(k.l),
+              close: parseFloat(k.c),
+              volume: parseFloat(k.v) || 0,
+            },
+            Boolean(k.x)
+          );
+        } catch {
+          /* ignore malformed WS frame */
+        }
+      };
+
+      socket.onclose = () => {
+        wsConnected = false;
+        if (cancelled) return;
+        wsIdx = (wsIdx + 1) % BINANCE_WS_URLS.length;
+        wsReconnectTimer = setTimeout(connectKlineWs, 3000);
+      };
+
+      socket.onerror = () => {
+        socket.close();
+      };
     }
 
     async function loadHistory() {
@@ -470,6 +690,7 @@ export default function LiveChart({
       showRecent();
       setLive(true);
       setLoading(false);
+      connectKlineWs();
       if (raw.length < HISTORY_LIMIT) {
         noMoreHistoryRef.current = true;
         setAtHistoryStart(true);
@@ -547,16 +768,21 @@ export default function LiveChart({
         if (!cancelled) setLoading(false);
       });
 
+    // Polling REST de respaldo únicamente si el WebSocket no está abierto
     const pollId = setInterval(() => {
-      if (!cancelled) refreshLatest();
+      if (!cancelled && !wsConnected) void refreshLatest();
     }, POLL_MS);
 
     return () => {
       cancelled = true;
       clearInterval(pollId);
+      if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+      if (indicatorThrottleTimer) clearTimeout(indicatorThrottleTimer);
+      ws?.close();
+      ws = null;
       loadOlderRef.current = async () => {};
     };
-  }, [symbol, interval, ingestKlines, refreshLatest]);
+  }, [symbol, interval, ingestKlines, refreshLatest, paintChart, paintIndicators]);
 
   useEffect(() => {
     pendingPointRef.current = null;
@@ -609,6 +835,11 @@ export default function LiveChart({
   function deleteScript(id: string) {
     const target = scripts.find((s) => s.id === id);
     if (!target) return;
+    if (fill) {
+      // En /mercado, la × quita el indicador solo de esta gráfica sin borrarlo de la librería
+      persistScripts(scripts.map((s) => (s.id === id ? { ...s, enabled: false } : s)));
+      return;
+    }
     if (!window.confirm(`¿Eliminar el indicador “${target.name}”?`)) return;
     persistScripts(scripts.filter((s) => s.id !== id));
   }
@@ -629,15 +860,42 @@ export default function LiveChart({
     setSelectedDrawingId(selectedId);
     selectedDrawingIdRef.current = selectedId;
     saveChartDrawings(symbol, next);
-    drawingRef.current?.setDrawings(next, null, selectedId);
+    drawingRef.current?.setDrawings(next, null, selectedId, drawingsHiddenRef.current);
   }
 
   function selectDrawTool(next: DrawingTool) {
     pendingPointRef.current = null;
+    setColorMenuOpen(false);
     setSelectedDrawingId(null);
     selectedDrawingIdRef.current = null;
     setDrawTool(next);
-    drawingRef.current?.setDrawings(drawingsRef.current, null, null);
+    drawingRef.current?.setDrawings(drawingsRef.current, null, null, drawingsHiddenRef.current);
+  }
+
+  function selectDrawColor(color: string) {
+    setDrawColor(color);
+    drawColorRef.current = color;
+    setColorMenuOpen(false);
+    const selId = selectedDrawingIdRef.current;
+    if (selId) {
+      const updated = drawingsRef.current.map((d) =>
+        d.id === selId ? { ...d, color } : d
+      );
+      syncDrawings(updated, selId);
+    }
+  }
+
+  function toggleHideDrawings() {
+    const next = !drawingsHiddenRef.current;
+    drawingsHiddenRef.current = next;
+    setDrawingsHidden(next);
+    drawingRef.current?.setDrawings(drawingsRef.current, null, selectedDrawingIdRef.current, next);
+  }
+
+  function undoLastDrawing() {
+    if (drawingsRef.current.length === 0) return;
+    pendingPointRef.current = null;
+    syncDrawings(drawingsRef.current.slice(0, -1), null);
   }
 
   function deleteSelectedDrawing() {
@@ -662,9 +920,16 @@ export default function LiveChart({
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) return;
       if (e.key === 'Escape') {
+        setColorMenuOpen(false);
         setSelectedDrawingId(null);
         selectedDrawingIdRef.current = null;
         selectDrawTool('cursor');
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (drawingsRef.current.length === 0) return;
+        e.preventDefault();
+        undoLastDrawing();
         return;
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -680,7 +945,8 @@ export default function LiveChart({
   const isUp = changePct >= 0;
   const priceDecimals = ohlc.close >= 1000 ? 2 : ohlc.close >= 1 ? 4 : 6;
 
-  const scriptChips = scripts.map((script) => {
+  const visibleChipScripts = fill ? scripts.filter((s) => s.enabled) : scripts;
+  const scriptChips = visibleChipScripts.map((script) => {
     const failed = Boolean(errorIds[script.id]);
     const onChart = script.enabled && !failed;
     return (
@@ -694,12 +960,17 @@ export default function LiveChart({
               : "border-zinc-800 bg-zinc-900 text-zinc-500"
         }`}
       >
-        <button type="button" onClick={() => toggleScript(script.id)} className="px-2 py-0.5">
+        <button
+          type="button"
+          onClick={() => (fill && onInspectScript ? onInspectScript(script.id) : toggleScript(script.id))}
+          title={fill && onInspectScript ? "Ver código fuente del indicador" : "Activar / desactivar indicador"}
+          className="px-2 py-0.5"
+        >
           {script.name}
         </button>
         <button
           type="button"
-          title="Quitar de la lista"
+          title={fill ? "Quitar de esta gráfica" : "Quitar de la lista"}
           onClick={() => deleteScript(script.id)}
           className="border-l border-current/20 px-1.5 py-0.5 text-zinc-500 hover:text-red-400"
         >
@@ -717,24 +988,64 @@ export default function LiveChart({
       <IconBtn title="Tendencia (línea)" active={chartStyle === 'line'} onClick={() => changeChartStyle('line')}>
         <LineChartIcon />
       </IconBtn>
-      {adminTools && (
-        <>
-          <span className={fill ? "my-1 h-px w-6 bg-zinc-800" : "mx-0.5 h-5 w-px bg-zinc-800"} />
-          {DRAW_TOOLS.map((tool) => (
-            <IconBtn
-              key={tool.id}
-              title={tool.hint}
-              active={drawTool === tool.id}
-              onClick={() => selectDrawTool(tool.id)}
-            >
-              <ToolGlyph id={tool.id} />
-            </IconBtn>
-          ))}
-          <IconBtn title="Borrar dibujo elegido (o todos)" onClick={clearDrawings}>
-            <TrashIcon />
-          </IconBtn>
-        </>
-      )}
+      <span className={fill ? "my-1 h-px w-6 bg-zinc-800 shrink-0" : "mx-0.5 h-5 w-px bg-zinc-800 shrink-0"} />
+      {DRAW_TOOLS.map((tool) => (
+        <IconBtn
+          key={tool.id}
+          title={`${tool.label} — ${tool.hint}`}
+          active={drawTool === tool.id}
+          onClick={() => selectDrawTool(tool.id)}
+        >
+          <ToolGlyph id={tool.id} />
+        </IconBtn>
+      ))}
+      <span className={fill ? "my-1 h-px w-6 bg-zinc-800 shrink-0" : "mx-0.5 h-5 w-px bg-zinc-800 shrink-0"} />
+      <div className="relative">
+        <button
+          type="button"
+          title="Color del trazo (o del dibujo seleccionado)"
+          onClick={() => setColorMenuOpen((v) => !v)}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/[0.06]"
+        >
+          <span
+            className="h-3.5 w-3.5 rounded-full border border-white/30 shadow-sm"
+            style={{ backgroundColor: drawColor }}
+          />
+        </button>
+        {colorMenuOpen && (
+          <div
+            className={`absolute z-40 flex gap-1.5 rounded-xl border border-white/12 bg-[#0a0c12]/95 p-2 shadow-2xl backdrop-blur-xl ${
+              fill ? "left-11 top-0" : "left-0 top-10"
+            }`}
+          >
+            {DRAWING_COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                title={c.label}
+                onClick={() => selectDrawColor(c.value)}
+                className={`h-5 w-5 rounded-full border transition hover:scale-110 ${
+                  drawColor === c.value ? "border-white scale-110" : "border-white/20"
+                }`}
+                style={{ backgroundColor: c.value }}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+      <IconBtn title="Deshacer último trazo (Ctrl+Z)" onClick={undoLastDrawing}>
+        <UndoIcon />
+      </IconBtn>
+      <IconBtn
+        title={drawingsHidden ? "Mostrar trazos guardados" : "Ocultar trazos temporalmente"}
+        active={drawingsHidden}
+        onClick={toggleHideDrawings}
+      >
+        <EyeToggleIcon hidden={drawingsHidden} />
+      </IconBtn>
+      <IconBtn title="Borrar dibujo elegido (o todos)" onClick={clearDrawings}>
+        <TrashIcon />
+      </IconBtn>
     </>
   );
 
@@ -767,7 +1078,7 @@ export default function LiveChart({
         </div>
         )}
         {fill && scriptChips.length > 0 && (
-          <div className="pointer-events-auto absolute right-3 top-2 z-20 flex max-w-[58%] flex-wrap justify-end gap-1">
+          <div className="pointer-events-auto absolute right-[76px] top-2 z-20 flex max-w-[56%] flex-wrap justify-end gap-1">
             {scriptChips}
           </div>
         )}
@@ -797,14 +1108,14 @@ export default function LiveChart({
             </span>
           ))}
         </div>
-        {drawTool !== 'cursor' && adminTools && (
+        {drawTool !== 'cursor' && (
           <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-gold/30 bg-zinc-950/90 px-3 py-1 text-[10px] font-semibold text-gold">
-            Herramienta activa · Esc o Navegar para mover la gráfica
+            {DRAW_TOOLS.find((t) => t.id === drawTool)?.label} activa · Esc para navegar · Guardado automático
           </div>
         )}
-        {drawTool === 'cursor' && selectedDrawingId && adminTools && (
+        {drawTool === 'cursor' && selectedDrawingId && (
           <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-zinc-700 bg-zinc-950/90 px-3 py-1 text-[10px] font-semibold text-zinc-300">
-            Dibujo elegido · Supr o el bote para borrarlo
+            Trazo seleccionado · Cambia color o presiona Supr para borrar
           </div>
         )}
         {atHistoryStart && (
@@ -817,9 +1128,9 @@ export default function LiveChart({
   );
 
   return (
-    <div className={`overflow-hidden bg-[#0d0d0d] ${fill ? "flex h-full min-h-0" : "rounded-2xl border border-zinc-800/80 shadow-[0_0_40px_rgba(212,168,67,0.04)]"}`}>
+    <div className={`overflow-hidden bg-[#0d0d0d] ${fill ? "flex h-full min-h-0" : "rounded-2xl border border-zinc-800/80 shadow-[0_0_40px_rgba(20,184,166,0.04)]"}`}>
       {fill && (
-        <aside className="flex w-11 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 bg-[#0a0a0a] py-2">
+        <aside className="flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto scrollbar-none border-r border-zinc-800 bg-[#0a0a0a] py-2">
           {tools}
         </aside>
       )}
@@ -874,7 +1185,7 @@ function IconBtn({
       onClick={onClick}
       className={`flex h-8 w-8 items-center justify-center rounded-md transition ${
         active
-          ? "bg-gold text-black shadow-[0_0_0_1px_rgba(212,175,55,0.35)]"
+          ? "bg-gold text-black shadow-[0_0_0_1px_rgba(20,184,166,0.35)]"
           : "text-zinc-400 hover:bg-white/[0.06] hover:text-white"
       }`}
     >
@@ -886,9 +1197,118 @@ function IconBtn({
 function ToolGlyph({ id }: { id: DrawingTool }) {
   if (id === 'cursor') return <CursorIcon />;
   if (id === 'hline') return <HLineIcon />;
+  if (id === 'vline') return <VLineIcon />;
   if (id === 'trend') return <TrendLineIcon />;
+  if (id === 'ray') return <RayIcon />;
+  if (id === 'channel') return <ChannelIcon />;
   if (id === 'fib') return <FibIcon />;
-  return <RectIcon />;
+  if (id === 'rect') return <RectIcon />;
+  if (id === 'arrow') return <ArrowDrawIcon />;
+  if (id === 'long') return <LongPosIcon />;
+  if (id === 'short') return <ShortPosIcon />;
+  if (id === 'measure') return <MeasureIcon />;
+  return <TextToolIcon />;
+}
+
+function VLineIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path strokeLinecap="round" d="M12 3v18" />
+      <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function RayIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path strokeLinecap="round" d="M4 18 20 6" />
+      <circle cx="4" cy="18" r="1.8" fill="currentColor" stroke="none" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15 6h5v5" />
+    </svg>
+  );
+}
+
+function ChannelIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <path strokeLinecap="round" d="M3 14 17 5" />
+      <path strokeLinecap="round" d="M7 19 21 10" />
+      <path strokeLinecap="round" strokeDasharray="2 2.5" d="M5 16.5 19 7.5" />
+    </svg>
+  );
+}
+
+function ArrowDrawIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path strokeLinecap="round" d="M5 19 19 5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M11 5h8v8" />
+    </svg>
+  );
+}
+
+function LongPosIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <rect x="4" y="4" width="16" height="9" rx="1" fill="#10b981" fillOpacity="0.25" stroke="#10b981" />
+      <rect x="4" y="13" width="16" height="6" rx="1" fill="#ef4444" fillOpacity="0.25" stroke="#ef4444" />
+      <path strokeLinecap="round" stroke="currentColor" d="M3 13h18" />
+    </svg>
+  );
+}
+
+function ShortPosIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <rect x="4" y="5" width="16" height="6" rx="1" fill="#ef4444" fillOpacity="0.25" stroke="#ef4444" />
+      <rect x="4" y="11" width="16" height="9" rx="1" fill="#10b981" fillOpacity="0.25" stroke="#10b981" />
+      <path strokeLinecap="round" stroke="currentColor" d="M3 11h18" />
+    </svg>
+  );
+}
+
+function MeasureIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 16 16 3l5 5L8 21 3 16Z" />
+      <path strokeLinecap="round" d="M10 9l2 2M13 6l2 2M7 12l2 2" />
+    </svg>
+  );
+}
+
+function TextToolIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+      <path strokeLinecap="round" d="M5 6h14M12 6v13M8.5 19h7" />
+    </svg>
+  );
+}
+
+function UndoIcon() {
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9 14 4 9l5-5" />
+      <path strokeLinecap="round" d="M4 9h10a6 6 0 1 1 0 12h-2" />
+    </svg>
+  );
+}
+
+function EyeToggleIcon({ hidden }: { hidden: boolean }) {
+  if (hidden) {
+    return (
+      <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+        <line x1="2" y1="2" x2="22" y2="22" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
 }
 
 function CursorIcon() {

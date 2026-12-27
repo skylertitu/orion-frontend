@@ -101,7 +101,7 @@ for (const r of ta.sessionLevels("1800-0201", tz, "0300-0401")) {
 
 export const BLANK_SCRIPT = `// Indicador Orion — JavaScript
 indicator("Mi indicador", { overlay: true })
-plot(ta.ema(close, 21), { title: "EMA 21", color: "#d4a843" })
+plot(ta.ema(close, 21), { title: "EMA 21", color: "#14b8a6" })
 `;
 
 export const DEFAULT_SCRIPTS: IndicatorScript[] = [
@@ -118,7 +118,7 @@ export const DEFAULT_SCRIPTS: IndicatorScript[] = [
     enabled: true,
     category: "trend",
     source: `indicator("EMA", { overlay: true })
-plot(ta.ema(close, 20), { title: "EMA 20", color: "#d4a843" })
+plot(ta.ema(close, 20), { title: "EMA 20", color: "#14b8a6" })
 plot(ta.ema(close, 50), { title: "EMA 50", color: "#818cf8" })
 `,
   },
@@ -395,7 +395,7 @@ export function runIndicatorScript(script: IndicatorScript, bars: IndicatorBar[]
       const isHist = opts?.style === "histogram";
       plots.push({
         title: opts?.title || "Plot",
-        color: opts?.color || (isHist ? "" : "#d4a843"),
+        color: opts?.color || (isHist ? "" : "#14b8a6"),
         values: asSeries(series, n),
         style: isHist ? "histogram" : "line",
         lineWidth: opts?.linewidth || 2,
@@ -434,7 +434,7 @@ export function runIndicatorScript(script: IndicatorScript, bars: IndicatorBar[]
         time1,
         time2,
         price,
-        color: opts?.color || "#d4a843",
+        color: opts?.color || "#14b8a6",
         lineWidth: opts?.linewidth || 2,
         dashed: Boolean(opts?.dashed),
         title: opts?.title,
@@ -449,7 +449,7 @@ export function runIndicatorScript(script: IndicatorScript, bars: IndicatorBar[]
     volume,
     time,
     color: {
-      gold: "#d4a843",
+      gold: "#14b8a6",
       green: "#089981",
       red: "#f23645",
       blue: "#60a5fa",
@@ -510,8 +510,15 @@ type WorkerJob = {
 };
 
 let indicatorWorker: Worker | null = null;
+let workerWarmedUp = false;
 let workerSeq = 0;
 const workerJobs = new Map<number, WorkerJob>();
+
+function resetIndicatorWorker(): void {
+  indicatorWorker?.terminate();
+  indicatorWorker = null;
+  workerWarmedUp = false;
+}
 
 function getIndicatorWorker(): Worker | null {
   if (typeof window === "undefined" || typeof Worker === "undefined") return null;
@@ -519,6 +526,7 @@ function getIndicatorWorker(): Worker | null {
   try {
     indicatorWorker = new Worker(new URL("./indicator.worker.ts", import.meta.url), { type: "module" });
     indicatorWorker.onmessage = (event: MessageEvent) => {
+      workerWarmedUp = true;
       const { id, results, error } = event.data as {
         id: number;
         results?: ScriptResult[];
@@ -535,8 +543,7 @@ function getIndicatorWorker(): Worker | null {
         job.reject(new Error("El aislador de indicadores falló"));
       }
       workerJobs.clear();
-      indicatorWorker?.terminate();
-      indicatorWorker = null;
+      resetIndicatorWorker();
     };
     return indicatorWorker;
   } catch {
@@ -562,17 +569,25 @@ export async function runIndicatorScriptsSandboxed(
   scripts: IndicatorScript[],
   bars: IndicatorBar[]
 ): Promise<ScriptResult[]> {
+  if (!scripts.length || !bars.length) return [];
+
   const worker = getIndicatorWorker();
   if (!worker) {
     return sandboxFailure(scripts, "No se pudo aislar la ejecución de indicadores");
   }
   const id = ++workerSeq;
+  // Primera carga en dev (Next.js compila el worker bajo demanda) necesita margen mayor; luego 4.5s
+  const timeoutMs = workerWarmedUp ? 4500 : 12000;
   try {
     return await new Promise<ScriptResult[]>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         workerJobs.delete(id);
+        // Si un script realmente quedó colgado, reiniciar el worker para no bloquear ejecuciones futuras
+        if (workerWarmedUp) {
+          resetIndicatorWorker();
+        }
         reject(new Error("El indicador tardó demasiado"));
-      }, 2500);
+      }, timeoutMs);
       workerJobs.set(id, {
         resolve: (results) => {
           window.clearTimeout(timer);

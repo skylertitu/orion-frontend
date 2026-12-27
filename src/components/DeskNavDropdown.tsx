@@ -4,18 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { clearSession, displayName, getUser } from "@/lib/auth";
+import { confirmAction } from "@/lib/confirm";
 import { api } from "@/lib/api";
 import { canAccessPath, deskMenuHrefs } from "@/lib/plans";
 
 const LINKS: Array<{ href: string; label: string }> = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/mercado", label: "Mercado" },
+  { href: "/cuentas", label: "Conexiones" },
   { href: "/lucy", label: "Lucy IA" },
   { href: "/indicadores", label: "Indicadores" },
   { href: "/senales", label: "Señales" },
   { href: "/estrategias", label: "Estrategias" },
   { href: "/trading", label: "Motor Trading" },
-  { href: "/cuentas", label: "Cuentas" },
   { href: "/admin", label: "Administración" },
   { href: "/superadmin", label: "Superadmin" },
   { href: "/ajustes", label: "Ajustes" },
@@ -50,10 +51,21 @@ export default function DeskNavDropdown() {
   }, [open]);
 
   async function logout() {
-    if (!window.confirm("¿Seguro que deseas salir de la sesión?")) return;
-    await api.auth.logout();
-    clearSession();
-    router.replace("/");
+    setOpen(false);
+    const ok = await confirmAction({
+      title: "Cerrar sesión",
+      message: "¿Seguro que deseas salir de tu sesión en Orion?",
+      confirmLabel: "Salir",
+      cancelLabel: "Cancelar",
+      tone: "danger",
+    });
+    if (!ok) return;
+    try {
+      await api.auth.logout().catch(() => undefined);
+    } finally {
+      clearSession();
+      router.replace("/");
+    }
   }
 
   return (

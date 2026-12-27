@@ -9,15 +9,15 @@ import FloatingModal from "@/components/FloatingModal";
 
 function formatSol(value: number | undefined, hidden: boolean) {
   if (hidden) return "••••••••";
-  if (value == null || Number.isNaN(value)) return "—";
+  if (value == null || Number.isNaN(value)) return "0.0000 SOL";
   return `${value.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 6 })} SOL`;
 }
 
-function formatToken(value: number, hidden: boolean, decimals = 6) {
-  if (hidden) return "••••••";
+function formatToken(value: number, hidden: boolean, decimals = 4) {
+  if (hidden) return "••••";
   return value.toLocaleString("en-US", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
+    minimumFractionDigits: Math.min(decimals, 4),
+    maximumFractionDigits: Math.min(decimals, 4),
   });
 }
 
@@ -46,10 +46,18 @@ export default function WalletTreasuryCard({
   const [action, setAction] = useState<ActionModal>(null);
   const cluster = balance?.cluster || "devnet";
   const explorerHref = safeExternalUrl(balance?.explorerUrl);
-  const tokens = balance?.tokens || [
+
+  const rawTokens = balance?.tokens || [
     { mint: "", symbol: "USDC", name: "USD Coin", initials: "US", decimals: 6, amount: "0", uiAmount: 0 },
     { mint: "", symbol: "EURC", name: "EUR Coin", initials: "EU", decimals: 6, amount: "0", uiAmount: 0 },
   ];
+
+  // Mostrar siempre USDC y EURC; ocultar tokens desconocidos con saldo 0 para evitar ruido visual
+  const coreSymbols = new Set(["USDC", "EURC", "USDT", "SOL"]);
+  const visibleTokens = rawTokens.filter(
+    (t) => coreSymbols.has(t.symbol.toUpperCase()) || (t.uiAmount ?? 0) > 0
+  );
+  const hiddenZeroCount = rawTokens.length - visibleTokens.length;
 
   async function copyAddress() {
     try {
@@ -80,142 +88,197 @@ export default function WalletTreasuryCard({
     setBusy(null);
   }
 
+  const walletTitle = wallet.label?.trim() || "Wallet Solana";
+  const clusterLabel = cluster === "mainnet-beta" ? "Mainnet" : "Devnet";
+
   return (
-    <article className="overflow-hidden border border-white/10 bg-[#0e1014] p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/35">On-chain treasury</p>
-          <div className="mt-0.5 flex items-center gap-1.5">
-            <h3 className="text-sm font-semibold text-white">Wallet Balance</h3>
-          </div>
-          <p className="mt-0.5 truncate font-mono text-[10px] text-white/35">
-            {wallet.label ? `${wallet.label} · ` : ""}
-            {shortAddr(wallet.address)}
-            {wallet.isPrimary ? " · Principal" : ""}
-            {wallet.verified === false ? " · Lectura" : ""}
-            {" · "}
-            {cluster}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setHidden((v) => !v)}
-            className="text-[11px] text-white/40 hover:text-white"
-          >
-            {hidden ? "Mostrar" : "Ocultar"}
-          </button>
-          <button
-            type="button"
-            onClick={onRefresh}
-            className="text-[11px] text-white/40 hover:text-white"
-          >
-            Actualizar
-          </button>
-        </div>
-      </div>
-
-      <div className="mt-3">
-        <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/35">Total Solana</p>
-        <p className="mt-1 font-mono text-xl font-semibold leading-none tracking-tight text-gold">
-          {formatSol(balance?.sol, hidden)}
-        </p>
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-4">
-        <button
-          type="button"
-          onClick={() => setAction("send")}
-          className="text-[12px] text-gold hover:text-gold-light"
-        >
-          Send
-        </button>
-        <button
-          type="button"
-          onClick={() => setAction("deposit")}
-          className="text-[12px] text-white/50 hover:text-white"
-        >
-          Deposit
-        </button>
-        <Link href="/trading?tab=jupiter" className="text-[12px] text-white/50 hover:text-gold">
-          Trade
-        </Link>
-      </div>
-
-      <div className="mt-3">
-        <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-white/35">SPL utility tokens</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          {tokens.map((token) => (
-            <div
-              key={`${token.symbol}-${token.mint || token.symbol}`}
-              className="flex items-center justify-between gap-2 border border-white/[0.06] px-2 py-1.5"
-            >
-              <div className="flex min-w-0 items-center gap-1.5">
-                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[8px] font-black text-white">
-                  {token.initials || token.symbol.slice(0, 2)}
-                </div>
-                <span className="truncate text-[11px] font-semibold text-white">{token.symbol}</span>
-              </div>
-              <span className="shrink-0 font-mono text-[11px] text-white/70">
-                {formatToken(token.uiAmount, hidden, Math.min(token.decimals || 6, 4))}
+    <article
+      className={`flex h-full flex-col justify-between rounded-2xl border p-5 transition ${
+        wallet.isPrimary
+          ? "border-gold/30 bg-gradient-to-b from-gold/[0.05] to-white/[0.015]"
+          : "border-white/[0.08] bg-white/[0.02] hover:border-white/15"
+      }`}
+    >
+      <div>
+        {/* Cabecera */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="truncate text-sm font-bold text-white">{walletTitle}</h3>
+              {wallet.isPrimary && (
+                <span className="rounded-full border border-gold/30 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold">
+                  Principal
+                </span>
+              )}
+              {wallet.verified === false && (
+                <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-zinc-400">
+                  Solo lectura
+                </span>
+              )}
+              <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-zinc-400">
+                {clusterLabel}
               </span>
             </div>
-          ))}
+
+            <button
+              type="button"
+              onClick={() => void copyAddress()}
+              title="Copiar dirección completa"
+              className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 transition hover:text-zinc-200"
+            >
+              <span>{shortAddr(wallet.address)}</span>
+              <span className="text-[10px] text-zinc-600">Copiar</span>
+            </button>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setHidden((v) => !v)}
+              className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-zinc-400 transition hover:border-white/20 hover:text-white"
+            >
+              {hidden ? "Mostrar" : "Ocultar"}
+            </button>
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-zinc-400 transition hover:border-white/20 hover:text-white"
+            >
+              Actualizar
+            </button>
+          </div>
+        </div>
+
+        {/* Saldo principal */}
+        <div className="mt-5 rounded-xl border border-white/[0.06] bg-black/30 px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+            Saldo disponible
+          </p>
+          <p className="mt-1 font-mono text-2xl font-bold tracking-tight text-gold">
+            {formatSol(balance?.sol, hidden)}
+          </p>
+        </div>
+
+        {/* Acciones rápidas */}
+        <div className="mt-3.5 grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => setAction("send")}
+            className="rounded-xl border border-gold/30 bg-gold/10 py-2 text-xs font-semibold text-gold transition hover:bg-gold/20"
+          >
+            Enviar
+          </button>
+          <button
+            type="button"
+            onClick={() => setAction("deposit")}
+            className="rounded-xl border border-white/10 bg-white/[0.04] py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+          >
+            Depositar
+          </button>
+          <Link
+            href="/trading?tab=jupiter"
+            className="flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/30 hover:text-gold"
+          >
+            Operar
+          </Link>
+        </div>
+
+        {/* Tokens SPL */}
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+              Tokens SPL
+            </p>
+            {hiddenZeroCount > 0 && (
+              <span className="text-[10px] text-zinc-600">
+                +{hiddenZeroCount} sin saldo
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {visibleTokens.map((token) => (
+              <div
+                key={`${token.symbol}-${token.mint || token.symbol}`}
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-[9px] font-bold text-zinc-200">
+                    {token.initials || token.symbol.slice(0, 2)}
+                  </div>
+                  <span className="truncate text-xs font-semibold text-zinc-200">{token.symbol}</span>
+                </div>
+                <span className="shrink-0 font-mono text-xs text-zinc-400">
+                  {formatToken(token.uiAmount, hidden, Math.min(token.decimals || 6, 4))}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap justify-end gap-3">
-        {onPrimary && !wallet.isPrimary && (
+      {/* Pie de acciones */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+        <div>
+          {onPrimary && !wallet.isPrimary ? (
+            <button
+              type="button"
+              onClick={onPrimary}
+              className="text-[11px] font-medium text-gold/80 transition hover:text-gold"
+            >
+              Marcar como principal
+            </button>
+          ) : (
+            <span className="text-[11px] text-zinc-600">Wallet activa</span>
+          )}
+        </div>
+        <div className="flex items-center gap-3">
+          {explorerHref && (
+            <a
+              href={explorerHref}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-medium text-zinc-400 transition hover:text-white"
+            >
+              Explorer
+            </a>
+          )}
           <button
             type="button"
-            onClick={onPrimary}
-            className="text-[11px] text-white/40 hover:text-white"
+            onClick={onUnlink}
+            className="text-[11px] font-medium text-zinc-500 transition hover:text-red-400"
           >
-            Principal
+            Desvincular
           </button>
-        )}
-        {explorerHref && (
-          <a
-            href={explorerHref}
-            target="_blank"
-            rel="noreferrer"
-            className="text-[11px] text-white/40 hover:text-white"
-          >
-            Explorer
-          </a>
-        )}
-        <button
-          type="button"
-          onClick={onUnlink}
-          className="text-[11px] text-white/30 hover:text-red-400"
-        >
-          Desvincular
-        </button>
+        </div>
       </div>
 
       <FloatingModal
         open={action === "send"}
         onClose={() => setAction(null)}
-        title="Enviar"
-        subtitle="Firma el envío en Phantom o Solflare."
+        title="Enviar fondos"
+        subtitle="Firma el envío directamente desde Phantom o Solflare."
       >
         <div className="space-y-4">
-          <p className="text-[13px] leading-relaxed text-white/55">
-            El desk muestra el saldo; no firma transferencias desde aquí. Abre tu wallet y envía desde
-            la extensión.
+          <p className="text-[13px] leading-relaxed text-zinc-400">
+            Por seguridad, ORION consulta tu saldo pero nunca guarda tu clave privada ni firma retiros.
+            Abre tu extensión para realizar el envío.
           </p>
-          <div className="border border-white/10 px-3 py-2">
-            <p className="text-[11px] text-white/35">Tu dirección</p>
-            <p className="mt-1 break-all font-mono text-[12px] text-white">{wallet.address}</p>
+          <div className="rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5">
+            <p className="text-[11px] text-zinc-500">Tu dirección</p>
+            <p className="mt-1 break-all font-mono text-xs text-white">{wallet.address}</p>
           </div>
-          <div className="flex justify-end gap-4">
-            <button type="button" onClick={() => setAction(null)} className="text-[13px] text-white/40 hover:text-white">
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAction(null)}
+              className="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:text-white"
+            >
               Cerrar
             </button>
             <button
               type="button"
               onClick={() => void copyAddress()}
-              className="text-[13px] text-gold hover:text-gold-light"
+              className="rounded-xl bg-gold px-4 py-2 text-xs font-bold text-black transition hover:bg-gold-light"
             >
               Copiar dirección
             </button>
@@ -227,30 +290,38 @@ export default function WalletTreasuryCard({
         open={action === "deposit"}
         onClose={() => setAction(null)}
         title="Depositar"
-        subtitle={cluster === "mainnet-beta" ? "Copia la dirección y deposita SOL." : "Devnet: airdrop de prueba o faucet."}
+        subtitle={
+          cluster === "mainnet-beta"
+            ? "Copia tu dirección y envía SOL desde tu wallet."
+            : "Red Devnet: solicita 1 SOL de prueba o usa un faucet."
+        }
       >
         <div className="space-y-4">
-          <div className="border border-white/10 px-3 py-2">
-            <p className="text-[11px] text-white/35">Dirección de depósito</p>
-            <p className="mt-1 break-all font-mono text-[12px] text-white">{wallet.address}</p>
+          <div className="rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5">
+            <p className="text-[11px] text-zinc-500">Dirección de depósito</p>
+            <p className="mt-1 break-all font-mono text-xs text-white">{wallet.address}</p>
           </div>
-          <div className="flex flex-wrap justify-end gap-4">
-            <button type="button" onClick={() => setAction(null)} className="text-[13px] text-white/40 hover:text-white">
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAction(null)}
+              className="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:text-white"
+            >
               Cerrar
             </button>
             <button
               type="button"
               onClick={() => void copyAddress()}
-              className="text-[13px] text-white/55 hover:text-white"
+              className="rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
             >
-              Copiar
+              Copiar dirección
             </button>
             {cluster !== "mainnet-beta" && (
               <button
                 type="button"
                 disabled={busy === "airdrop"}
                 onClick={() => void depositAirdrop()}
-                className="text-[13px] text-gold hover:text-gold-light disabled:opacity-40"
+                className="rounded-xl bg-gold px-4 py-2 text-xs font-bold text-black transition hover:bg-gold-light disabled:opacity-40"
               >
                 {busy === "airdrop" ? "Solicitando…" : "Airdrop 1 SOL"}
               </button>

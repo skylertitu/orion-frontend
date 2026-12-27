@@ -36,7 +36,22 @@ const WALLET_APPS: Array<{
   { id: "solflare", label: "Solflare", installUrl: "https://solflare.com" },
 ];
 
-export default function WalletConnectPanel() {
+export interface WalletTreasurySummary {
+  count: number;
+  totalSol: number;
+  primaryLabel: string | null;
+  cluster: string;
+}
+
+export default function WalletConnectPanel({
+  hideHeader = false,
+  openTrigger = 0,
+  onSummaryChange,
+}: {
+  hideHeader?: boolean;
+  openTrigger?: number;
+  onSummaryChange?: (summary: WalletTreasurySummary) => void;
+} = {}) {
   const [wallets, setWallets] = useState<WalletPublic[]>([]);
   const [balances, setBalances] = useState<Record<string, SolanaBalance>>({});
   const [loading, setLoading] = useState(true);
@@ -60,7 +75,18 @@ export default function WalletConnectPanel() {
       })
     );
     setBalances(next);
-  }, []);
+    if (onSummaryChange) {
+      const totalSol = rows.reduce((sum, row) => sum + (Number(next[row.address]?.sol) || 0), 0);
+      const primary = rows.find((w) => w.isPrimary) || rows[0];
+      const cluster = next[primary?.address || ""]?.cluster || "devnet";
+      onSummaryChange({
+        count: rows.length,
+        totalSol,
+        primaryLabel: primary?.label?.trim() || (primary ? `${primary.address.slice(0, 4)}…${primary.address.slice(-4)}` : null),
+        cluster,
+      });
+    }
+  }, [onSummaryChange]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,6 +116,15 @@ export default function WalletConnectPanel() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (openTrigger > 0) {
+      setStep("choose");
+      setAccountName("");
+      setManualAddress("");
+      setOpen(true);
+    }
+  }, [openTrigger]);
 
   function closeModal() {
     setOpen(false);
@@ -193,35 +228,43 @@ export default function WalletConnectPanel() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-white">Tesorería on-chain</h2>
-          <p className="text-xs text-white/40">Phantom o Solflare en Devnet.</p>
+    <div className="space-y-4">
+      {!hideHeader && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold tracking-tight text-white">Tesorería on-chain</h2>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              Wallets Solana vinculadas mediante Phantom o Solflare.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="rounded-xl border border-gold/30 bg-gold/10 px-3.5 py-2 text-xs font-semibold text-gold transition hover:bg-gold/20"
+          >
+            + Vincular wallet
+          </button>
         </div>
-        <button type="button" onClick={openCreate} className="text-[13px] text-gold hover:text-gold-light">
-          + Crear
-        </button>
-      </div>
+      )}
 
       {loading ? (
-        <p className="py-10 text-center text-sm text-white/35">Cargando…</p>
+        <p className="py-10 text-center text-xs text-zinc-500">Cargando wallets…</p>
       ) : wallets.length === 0 ? (
-        <div className="flex min-h-[28vh] flex-col items-center justify-center border border-dashed border-white/10 px-6 py-12">
-          <p className="text-sm text-white">Sin cuentas</p>
-          <p className="mt-1 max-w-sm text-center text-xs text-white/40">
-            Crea una en Devnet: a mano o conectando Phantom / Solflare.
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.015] px-6 py-10">
+          <p className="text-sm font-semibold text-white">Sin wallets vinculadas</p>
+          <p className="mt-1 max-w-sm text-center text-xs text-zinc-400">
+            Conecta Phantom o Solflare, o registra una dirección Solana de solo lectura.
           </p>
           <button
             type="button"
             onClick={openCreate}
-            className="mt-5 text-[13px] text-gold hover:text-gold-light"
+            className="mt-4 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-black transition hover:bg-gold-light"
           >
-            + Crear
+            + Vincular wallet
           </button>
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2">
           {wallets.map((wallet) => (
             <WalletTreasuryCard
               key={wallet.id}
@@ -238,26 +281,26 @@ export default function WalletConnectPanel() {
       <FloatingModal
         open={open}
         onClose={closeModal}
-        title="Crear cuenta"
-        subtitle="Devnet. A mano o con extensión."
+        title="Vincular wallet Solana"
+        subtitle="Conecta tu extensión o añade una dirección de solo lectura."
       >
         {step === "choose" && (
           <div className="grid gap-3">
             <button
               type="button"
               onClick={() => setStep("manual")}
-              className="border border-white/10 px-4 py-4 text-left hover:border-gold/40"
+              className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-4 text-left transition hover:border-gold/40"
             >
-              <div className="text-sm text-white">A mano</div>
-              <div className="mt-1 text-[11px] text-white/40">Nombre y dirección Solana.</div>
+              <div className="text-sm font-semibold text-white">Dirección manual (solo lectura)</div>
+              <div className="mt-1 text-xs text-zinc-400">Asigna un nombre y pega tu dirección Solana.</div>
             </button>
             <button
               type="button"
               onClick={() => setStep("connect")}
-              className="border border-gold/30 bg-gold/[0.06] px-4 py-4 text-left hover:border-gold/50"
+              className="rounded-xl border border-gold/30 bg-gold/[0.07] px-4 py-4 text-left transition hover:border-gold/50"
             >
-              <div className="text-sm text-gold">Conectar</div>
-              <div className="mt-1 text-[11px] text-gold/70">Phantom o Solflare y firma.</div>
+              <div className="text-sm font-semibold text-gold">Conectar extensión</div>
+              <div className="mt-1 text-xs text-gold/75">Vincula Phantom o Solflare con firma criptográfica.</div>
             </button>
           </div>
         )}

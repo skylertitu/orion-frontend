@@ -6,27 +6,52 @@ import LiveChart, { CHART_INTERVALS } from "@/components/LiveChart";
 import { getUser } from "@/lib/auth";
 import { hasCapability } from "@/lib/plans";
 import { isStaff } from "@/lib/roles";
-import { BINANCE_PAIRS, BINANCE_WS_URLS, fetchMarketStatus, fetchMarketTickers, formatPair, type BinancePair, type PairMarketStatus } from "@/lib/binance";
 import {
+  FOREX_MARKETS,
+  COMMODITY_MARKETS,
+  INDEX_MARKETS,
+  formatMarketPair,
+} from "@/lib/markets";
+import {
+  DEFAULT_SCRIPTS,
+  indicatorCategoryLabel,
   loadIndicatorScripts,
+  newIndicatorScript,
+  normalizeIndicatorCategory,
   type IndicatorScript,
 } from "@/lib/indicatorScript";
 import { hydrateIndicatorScripts, persistIndicatorScripts } from "@/lib/indicatorSync";
+import {
+  getSymbolIndicatorIds,
+  hasSavedChartIndicatorMap,
+  loadChartIndicatorMap,
+  saveChartIndicatorMap,
+  setSymbolIndicatorEnabled,
+  setSymbolIndicatorIds,
+  type ChartIndicatorMap,
+} from "@/lib/chartIndicatorMap";
 import { loadChartPrefs, saveChartPrefs } from "@/lib/chartPrefs";
 import ModuleGate from "@/components/ModuleGate";
+import { ModuleGlyph } from "@/components/ModuleGlyph";
+import { api } from "@/lib/api";
+import { toast } from "@/lib/toast";
+import { getEffectiveDeskMode, subscribeUiPrefs, type DeskMode } from "@/lib/uiPrefs";
+import { formatCompact, formatUsd, priceDigits } from "@/modules/trading/types";
+import { useTradingDesk } from "@/modules/trading/hooks/useTradingDesk";
+import {
+  ALL_DISPLAY_PAIRS,
+  pairHealth,
+  type MarketCategory,
+} from "@/modules/market/types";
+import { useMarketStream } from "@/modules/market/hooks/useMarketStream";
+import MarketWatchlist from "@/modules/market/components/MarketWatchlist";
+import MarketBottomPanel from "@/modules/market/components/MarketBottomPanel";
+import IndicatorSourceDrawer from "@/modules/market/components/IndicatorSourceDrawer";
+import MarketOrderDrawer, {
+  INDICATOR_DRAG_MIME,
+  type DragIndicatorPayload,
+} from "@/modules/market/components/MarketOrderDrawer";
 
-interface LivePrice {
-  symbol: string;
-  price: number;
-  change: number;
-  volume?: number;
-  quoteVolume?: number;
-  high?: number;
-  low?: number;
-}
-
-const PRICE_FLUSH_MS = 400;
-const REST_POLL_MS = 3000;
 const DOCK_STORAGE_KEY = "orion_mercado_dock_v1";
 
 function loadDockOpen(): boolean {
@@ -49,54 +74,52 @@ function saveDockOpen(open: boolean) {
   }
 }
 
-function formatUsd(value: number, digits = 2): string {
-  if (!Number.isFinite(value) || value <= 0) return "—";
-  return value.toLocaleString("en-US", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-}
+const LEFT_DOCK_WIDTH_KEY = "orion_mercado_left_width_v1";
+const DEFAULT_LEFT_WIDTH = 288;
+const MIN_LEFT_WIDTH = 165;
+const MAX_LEFT_WIDTH = 380;
 
-function formatCompact(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "—";
-  if (value >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
-  if (value >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
-  if (value >= 1e3) return `${(value / 1e3).toFixed(1)}K`;
-  return value.toFixed(0);
-}
-
-const WATCH_GROUPS: Array<{ id: string; label: string; match: (p: BinancePair) => boolean }> = [
-  { id: "majors", label: "PRINCIPALES", match: (p) => ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"].includes(p.symbol) },
-  { id: "solana", label: "SOLANA", match: (p) => p.network === "solana" && p.symbol !== "SOLUSDT" },
-  { id: "ethereum", label: "ETHEREUM", match: (p) => p.network === "ethereum" && p.symbol !== "ETHUSDT" },
-  { id: "otros", label: "OTROS", match: (p) => !["bitcoin", "solana", "ethereum"].includes(p.network) && p.symbol !== "BNBUSDT" },
-];
-
-function priceDigits(price: number): number {
-  if (price >= 1000) return 2;
-  if (price >= 1) return 4;
-  return 6;
-}
-
-function isPairLive(symbol: string, prices: Map<string, LivePrice>): boolean {
-  const row = prices.get(symbol);
-  return Boolean(row && Number.isFinite(row.price) && row.price > 0);
-}
-
-function pairHealth(
-  symbol: string,
-  prices: Map<string, LivePrice>,
-  statusBySymbol: Map<string, PairMarketStatus>
-): { working: boolean; reason: string } {
-  const live = isPairLive(symbol, prices);
-  const status = statusBySymbol.get(symbol);
-  if (status && !status.trading) {
-    return { working: false, reason: status.reason || "Bloqueada en Binance" };
+function loadLeftDockWidth(): number {
+  if (typeof window === "undefined") return DEFAULT_LEFT_WIDTH;
+  try {
+    const n = Number(localStorage.getItem(LEFT_DOCK_WIDTH_KEY));
+    if (Number.isFinite(n) && n >= MIN_LEFT_WIDTH && n <= MAX_LEFT_WIDTH) {
+      return Math.round(n);
+    }
+  } catch {
+    /* ignore */
   }
-  if (!live) {
-    return { working: false, reason: "Sin señal de precio" };
+  return DEFAULT_LEFT_WIDTH;
+}
+
+function saveLeftDockWidth(width: number) {
+  try {
+    localStorage.setItem(LEFT_DOCK_WIDTH_KEY, String(Math.round(width)));
+  } catch {
+    /* ignore */
   }
-  return { working: true, reason: status?.reason || "Operable" };
+}
+
+const RIGHT_DOCK_STORAGE_KEY = "orion_mercado_right_dock_v1";
+
+function loadRightDockOpen(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = localStorage.getItem(RIGHT_DOCK_STORAGE_KEY);
+    if (raw === "1") return true;
+    if (raw === "0") return false;
+  } catch {
+    /* ignore */
+  }
+  return window.innerWidth >= 1200;
+}
+
+function saveRightDockOpen(open: boolean) {
+  try {
+    localStorage.setItem(RIGHT_DOCK_STORAGE_KEY, open ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
 }
 
 export default function MercadoPage() {
@@ -106,31 +129,93 @@ export default function MercadoPage() {
   const canIndicators =
     isAdmin || hasCapability(user, "indicators_library") || hasCapability(user, "indicators_editor");
   const [selectedSymbol, setSelectedSymbol] = useState("BTCUSDT");
-  const [prices, setPrices] = useState<Map<string, LivePrice>>(new Map());
-  const [streamConnected, setStreamConnected] = useState(false);
-  const [streamError, setStreamError] = useState<string | undefined>();
+  const { prices, pairStatus, streamConnected, streamError } = useMarketStream();
+  const { accounts, brokers, positions, trades, loadPositions, loadTrades } = useTradingDesk(8000);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<"watch" | "gainers" | "losers">("watch");
   const [scripts, setScripts] = useState<IndicatorScript[]>([]);
-  const [, setScriptErrors] = useState<Record<string, string>>({});
+  const [chartIndicatorsMap, setChartIndicatorsMap] = useState<ChartIndicatorMap>({});
+  const [scriptErrors, setScriptErrors] = useState<Record<string, string>>({});
+  const [inspectedIndicator, setInspectedIndicator] = useState<DragIndicatorPayload | null>(null);
   const [dockTab, setDockTab] = useState<"watch" | "trade">("watch");
+  const [marketCategory, setMarketCategory] = useState<MarketCategory>("all");
   const [dockOpen, setDockOpenState] = useState(false);
+  const [leftDockWidth, setLeftDockWidth] = useState(DEFAULT_LEFT_WIDTH);
+  const [resizingLeft, setResizingLeft] = useState(false);
+  const leftResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const [rightDockOpen, setRightDockOpenState] = useState(false);
+  const [rightTab, setRightTab] = useState<"order" | "indicators">("order");
+  const [isDraggingIndicator, setIsDraggingIndicator] = useState(false);
+  const [selectedBroker, setSelectedBroker] = useState("binance");
+  const [deskMode, setDeskModeState] = useState<DeskMode>(() => getEffectiveDeskMode(isAdmin));
+
+  useEffect(() => {
+    setDeskModeState(getEffectiveDeskMode(isAdmin));
+    return subscribeUiPrefs(() => setDeskModeState(getEffectiveDeskMode(isAdmin)));
+  }, [isAdmin]);
 
   function setDockOpen(open: boolean) {
     setDockOpenState(open);
     saveDockOpen(open);
   }
 
+  function setRightDockOpen(open: boolean) {
+    setRightDockOpenState(open);
+    saveRightDockOpen(open);
+  }
+
   useEffect(() => {
     setDockOpenState(loadDockOpen());
+    setLeftDockWidth(loadLeftDockWidth());
+    setRightDockOpenState(loadRightDockOpen());
   }, []);
 
+  useEffect(() => {
+    if (!resizingLeft) return;
+    function onPointerMove(e: PointerEvent) {
+      const info = leftResizeRef.current;
+      if (!info) return;
+      const next = Math.min(
+        MAX_LEFT_WIDTH,
+        Math.max(MIN_LEFT_WIDTH, Math.round(info.startWidth + (e.clientX - info.startX)))
+      );
+      setLeftDockWidth(next);
+    }
+    function onPointerUp() {
+      setResizingLeft(false);
+      leftResizeRef.current = null;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    }
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [resizingLeft]);
+
+  useEffect(() => {
+    if (!resizingLeft) saveLeftDockWidth(leftDockWidth);
+  }, [leftDockWidth, resizingLeft]);
+
   const [ticketSide, setTicketSide] = useState<"buy" | "sell">("buy");
+  const [orderType, setOrderType] = useState<"market" | "limit">("market");
+  const [limitPrice, setLimitPrice] = useState("");
   const [qty, setQty] = useState("0.01");
+  const [sl, setSl] = useState("");
+  const [tp, setTp] = useState("");
+  const [selectedAccountId, setSelectedAccountId] = useState<number | "">("");
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const [bottomTab, setBottomTab] = useState<"positions" | "orders" | "history">("positions");
+  const [closingTicket, setClosingTicket] = useState<string | number | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [interval, setChartTf] = useState(() => loadChartPrefs().interval);
-  const [pairStatus, setPairStatus] = useState<Map<string, PairMarketStatus>>(new Map());
   const [chartReady, setChartReady] = useState(false);
 
   useEffect(() => {
@@ -141,176 +226,43 @@ export default function MercadoPage() {
     }
   }, []);
 
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const streamOkRef = useRef(false);
-  const pendingPrices = useRef(new Map<string, LivePrice>());
-  const flushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const wsUrlIndex = useRef(0);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    function applyTickers(
-      rows: Array<{
-        pair?: string;
-        symbol: string;
-        price: number;
-        change: number;
-        volume?: number;
-        quoteVolume?: number;
-        high?: number;
-        low?: number;
-      }>
-    ) {
-      for (const row of rows) {
-        const pair = row.pair || (row.symbol.endsWith("USDT") ? row.symbol : `${row.symbol}USDT`);
-        const prev = pendingPrices.current.get(pair);
-        pendingPrices.current.set(pair, {
-          symbol: pair,
-          price: row.price,
-          change: row.change,
-          volume: row.volume ?? prev?.volume,
-          quoteVolume: row.quoteVolume ?? prev?.quoteVolume,
-          high: row.high ?? prev?.high,
-          low: row.low ?? prev?.low,
-        });
-      }
-      setPrices(new Map(pendingPrices.current));
-      if (!streamOkRef.current) {
-        streamOkRef.current = true;
-        setStreamConnected(true);
-      }
-      setStreamError(undefined);
-    }
-
-    async function loadTickers() {
-      try {
-        const rows = await fetchMarketTickers();
-        if (cancelled) return;
-        applyTickers(rows);
-      } catch (err: unknown) {
-        if (cancelled) return;
-        if (!streamOkRef.current) {
-          setStreamConnected(false);
-          setStreamError(err instanceof Error ? err.message : "No se pudieron cargar los mercados");
-        }
-      }
-    }
-
-    void loadTickers();
-    const pollId = setInterval(() => {
-      if (!cancelled) void loadTickers();
-    }, REST_POLL_MS);
-
-    return () => {
-      cancelled = true;
-      clearInterval(pollId);
-    };
-  }, []);
-
-  useEffect(() => {
-    const streams = BINANCE_PAIRS.map((p) => `${p.symbol.toLowerCase()}@ticker`).join("/");
-
-    function markStream(ok: boolean, error?: string) {
-      if (ok) {
-        if (!streamOkRef.current) {
-          streamOkRef.current = true;
-          setStreamConnected(true);
-        }
-        setStreamError(undefined);
-      } else if (error && !streamOkRef.current) {
-        setStreamError(error);
-      }
-    }
-
-    function flushPrices() {
-      flushTimer.current = undefined;
-      setPrices(new Map(pendingPrices.current));
-    }
-
-    function schedulePriceFlush() {
-      if (flushTimer.current) return;
-      flushTimer.current = setTimeout(flushPrices, PRICE_FLUSH_MS);
-    }
-
-    function connect() {
-      if (wsRef.current?.readyState === WebSocket.OPEN) return;
-
-      const base = BINANCE_WS_URLS[wsUrlIndex.current % BINANCE_WS_URLS.length];
-      const ws = new WebSocket(`${base}?streams=${streams}`);
-      wsRef.current = ws;
-
-      ws.onopen = () => markStream(true);
-
-      ws.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data);
-          const d = msg.data ?? msg;
-          if (!d.s) return;
-
-          markStream(true);
-          const prev = pendingPrices.current.get(d.s);
-          pendingPrices.current.set(d.s, {
-            symbol: d.s,
-            price: parseFloat(d.c),
-            change: parseFloat(d.P),
-            volume: d.v != null ? parseFloat(d.v) : prev?.volume,
-            quoteVolume: d.q != null ? parseFloat(d.q) : prev?.quoteVolume,
-            high: d.h != null ? parseFloat(d.h) : prev?.high,
-            low: d.l != null ? parseFloat(d.l) : prev?.low,
-          });
-          schedulePriceFlush();
-        } catch {
-          /* ignore */
-        }
-      };
-
-      ws.onclose = () => {
-        wsUrlIndex.current = (wsUrlIndex.current + 1) % BINANCE_WS_URLS.length;
-        reconnectTimer.current = setTimeout(connect, 5000);
-      };
-
-      ws.onerror = () => {
-        ws.close();
-      };
-    }
-
-    connect();
-
-    return () => {
-      clearTimeout(reconnectTimer.current);
-      clearTimeout(flushTimer.current);
-      wsRef.current?.close();
-      wsRef.current = null;
-    };
-  }, []);
-
   useEffect(() => {
     const prefs = loadChartPrefs();
-    setSelectedSymbol(prefs.symbol);
-    setScripts(loadIndicatorScripts());
+    const symbolParam = new URLSearchParams(window.location.search).get("symbol")?.trim().toUpperCase();
+    const initialSymbol =
+      symbolParam && ALL_DISPLAY_PAIRS.some((p) => p.symbol === symbolParam)
+        ? symbolParam
+        : prefs.symbol;
+    setSelectedSymbol(initialSymbol);
+    if (symbolParam && initialSymbol === symbolParam) {
+      saveChartPrefs({ symbol: initialSymbol });
+    }
+    const loadedScripts = loadIndicatorScripts();
+    setScripts(loadedScripts);
+    const hadMap = hasSavedChartIndicatorMap();
+    const loadedMap = loadChartIndicatorMap();
+    if (!hadMap) {
+      const legacyEnabled = loadedScripts.filter((s) => s.enabled && !s.blocked).map((s) => s.id);
+      const seeded = legacyEnabled.length
+        ? setSymbolIndicatorIds({}, initialSymbol, legacyEnabled)
+        : {};
+      setChartIndicatorsMap(seeded);
+      saveChartIndicatorMap(seeded);
+    } else {
+      setChartIndicatorsMap(loadedMap);
+    }
     setChartReady(true);
     void hydrateIndicatorScripts().then((list) => {
       setScripts(list);
-    });
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadStatus() {
-      try {
-        const rows = await fetchMarketStatus();
-        if (cancelled) return;
-        setPairStatus(new Map(rows.map((row) => [row.symbol, row])));
-      } catch {
-        /* keep ticker-only health */
+      if (!hasSavedChartIndicatorMap()) {
+        const legacyEnabled = list.filter((s) => s.enabled && !s.blocked).map((s) => s.id);
+        const seeded = legacyEnabled.length
+          ? setSymbolIndicatorIds({}, initialSymbol, legacyEnabled)
+          : {};
+        setChartIndicatorsMap(seeded);
+        saveChartIndicatorMap(seeded);
       }
-    }
-    void loadStatus();
-    return () => {
-      cancelled = true;
-    };
+    });
   }, []);
 
   const persistScripts = (next: IndicatorScript[]) => {
@@ -318,17 +270,279 @@ export default function MercadoPage() {
     persistIndicatorScripts(next);
   };
 
+  const activeIdsForSymbol = useMemo(
+    () => new Set(getSymbolIndicatorIds(chartIndicatorsMap, selectedSymbol)),
+    [chartIndicatorsMap, selectedSymbol]
+  );
+
+  const chartScripts = useMemo(
+    () =>
+      scripts.map((s) => ({
+        ...s,
+        enabled: !s.blocked && activeIdsForSymbol.has(s.id),
+      })),
+    [scripts, activeIdsForSymbol]
+  );
+
+  function updateChartIndicatorMap(nextMap: ChartIndicatorMap) {
+    setChartIndicatorsMap(nextMap);
+    saveChartIndicatorMap(nextMap);
+  }
+
+  function handleChartScriptsChange(nextChartScripts: IndicatorScript[]) {
+    const enabledIds = nextChartScripts
+      .filter((s) => s.enabled && !s.blocked)
+      .map((s) => s.id);
+    updateChartIndicatorMap(setSymbolIndicatorIds(chartIndicatorsMap, selectedSymbol, enabledIds));
+  }
+
+  function toggleIndicator(scriptId: string, forceEnable?: boolean) {
+    const target = scripts.find((s) => s.id === scriptId);
+    if (!target || target.blocked) return;
+    const currentlyEnabled = activeIdsForSymbol.has(scriptId);
+    const nextEnabled = forceEnable !== undefined ? forceEnable : !currentlyEnabled;
+    updateChartIndicatorMap(
+      setSymbolIndicatorEnabled(chartIndicatorsMap, selectedSymbol, scriptId, nextEnabled)
+    );
+    toast.info(
+      nextEnabled
+        ? `“${target.name}” aplicado en ${formatMarketPair(selectedSymbol)}`
+        : `“${target.name}” quitado de ${formatMarketPair(selectedSymbol)}`
+    );
+  }
+
+  const inspectedDetails = useMemo(() => {
+    if (!inspectedIndicator) return null;
+    if (inspectedIndicator.kind === "script") {
+      const s = scripts.find((item) => item.id === inspectedIndicator.id);
+      if (!s) return null;
+      return {
+        kind: "script" as const,
+        id: s.id,
+        name: s.name,
+        source: s.source,
+        categoryLabel: indicatorCategoryLabel(
+          normalizeIndicatorCategory(s.category, s.name, s.source),
+          s.name,
+          s.source
+        ),
+        activeOnChart: !s.blocked && activeIdsForSymbol.has(s.id),
+        blocked: Boolean(s.blocked),
+        error: scriptErrors[s.id],
+      };
+    }
+    const tpl = DEFAULT_SCRIPTS.find((t) => t.id === inspectedIndicator.id);
+    if (!tpl) return null;
+    const existing = scripts.find(
+      (s) => s.id === tpl.id || s.name.trim().toLowerCase() === tpl.name.trim().toLowerCase()
+    );
+    if (existing) {
+      return {
+        kind: "script" as const,
+        id: existing.id,
+        name: existing.name,
+        source: existing.source,
+        categoryLabel: indicatorCategoryLabel(
+          normalizeIndicatorCategory(existing.category, existing.name, existing.source),
+          existing.name,
+          existing.source
+        ),
+        activeOnChart: !existing.blocked && activeIdsForSymbol.has(existing.id),
+        blocked: Boolean(existing.blocked),
+        error: scriptErrors[existing.id],
+      };
+    }
+    return {
+      kind: "template" as const,
+      id: tpl.id,
+      name: tpl.name,
+      source: tpl.source,
+      categoryLabel: indicatorCategoryLabel(tpl.category, tpl.name, tpl.source),
+      activeOnChart: false,
+      blocked: false,
+      error: undefined,
+    };
+  }, [inspectedIndicator, scripts, activeIdsForSymbol, scriptErrors]);
+
+  function handleSaveInspectedSource(nextSource: string) {
+    if (!inspectedDetails) return;
+    if (inspectedDetails.kind === "script") {
+      persistScripts(
+        scripts.map((s) => (s.id === inspectedDetails.id ? { ...s, source: nextSource } : s))
+      );
+      toast.success(`Código de “${inspectedDetails.name}” actualizado`);
+      return;
+    }
+    const tpl = DEFAULT_SCRIPTS.find((t) => t.id === inspectedDetails.id);
+    if (!tpl) return;
+    const created = newIndicatorScript({
+      name: tpl.name,
+      source: nextSource,
+      category: tpl.category,
+      enabled: false,
+    });
+    persistScripts([...scripts, created]);
+    setInspectedIndicator({ kind: "script", id: created.id });
+    toast.success(`“${tpl.name}” guardado en tus scripts`);
+  }
+
+  function addTemplateIndicator(templateId: string) {
+    const tpl = DEFAULT_SCRIPTS.find((t) => t.id === templateId);
+    if (!tpl) return;
+    const existing = scripts.find(
+      (s) => s.id === tpl.id || s.name.trim().toLowerCase() === tpl.name.trim().toLowerCase()
+    );
+    if (existing) {
+      toggleIndicator(existing.id, true);
+      return;
+    }
+    const created = newIndicatorScript({
+      name: tpl.name,
+      source: tpl.source,
+      category: tpl.category,
+      enabled: false,
+    });
+    persistScripts([...scripts, created]);
+    updateChartIndicatorMap(
+      setSymbolIndicatorEnabled(chartIndicatorsMap, selectedSymbol, created.id, true)
+    );
+    toast.success(`“${tpl.name}” aplicado en ${formatMarketPair(selectedSymbol)}`);
+  }
+
+  function handleChartDragOver(e: React.DragEvent<HTMLDivElement>) {
+    if (!e.dataTransfer.types.includes(INDICATOR_DRAG_MIME)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    if (!isDraggingIndicator) setIsDraggingIndicator(true);
+  }
+
+  function handleChartDragLeave(e: React.DragEvent<HTMLDivElement>) {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDraggingIndicator(false);
+  }
+
+  function handleChartDrop(e: React.DragEvent<HTMLDivElement>) {
+    setIsDraggingIndicator(false);
+    const raw = e.dataTransfer.getData(INDICATOR_DRAG_MIME);
+    if (!raw) return;
+    e.preventDefault();
+    try {
+      const payload = JSON.parse(raw) as DragIndicatorPayload;
+      if (payload.kind === "script") {
+        toggleIndicator(payload.id, true);
+      } else if (payload.kind === "template") {
+        addTemplateIndicator(payload.id);
+      }
+    } catch {
+      /* ignore malformed drop payload */
+    }
+  }
+
+  const isMt5Pair = useMemo(
+    () =>
+      FOREX_MARKETS.some((m) => m.symbol === selectedSymbol) ||
+      COMMODITY_MARKETS.some((m) => m.symbol === selectedSymbol) ||
+      INDEX_MARKETS.some((m) => m.symbol === selectedSymbol),
+    [selectedSymbol]
+  );
+
+  useEffect(() => {
+    if (isMt5Pair) {
+      setSelectedBroker("mt5");
+    } else {
+      setSelectedBroker((prev) => (prev === "mt5" ? "binance" : prev));
+    }
+  }, [isMt5Pair, selectedSymbol]);
+
+  const brokerAccounts = useMemo(
+    () => accounts.filter((a) => a.brokerId === selectedBroker),
+    [accounts, selectedBroker]
+  );
+
+  useEffect(() => {
+    const primary =
+      brokerAccounts.find((a) => a.isPrimary && a.status === "connected") ||
+      brokerAccounts.find((a) => a.status === "connected") ||
+      brokerAccounts[0];
+    setSelectedAccountId(primary ? primary.id : "");
+  }, [selectedBroker, brokerAccounts]);
+
+  const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
+  const canOperateAccount = Boolean(selectedAccount && selectedAccount.status === "connected");
+  const isAccountConnected = canOperateAccount;
+  const accountMode = "REAL";
+  const openPnl = positions.reduce((sum, p) => sum + p.profit, 0);
+
+  async function handleSubmitOrder() {
+    if (!user) return;
+    const qtyNum = parseFloat(qty);
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+      toast.error(isMt5Pair ? "Indica el lote (ej: 0.10)" : "Indica una cantidad válida");
+      return;
+    }
+    if (!canOperateAccount) {
+      toast.error("Para operar en modo REAL, conecta y verifica tu cuenta en Cuentas Broker.");
+      return;
+    }
+    setIsSubmittingOrder(true);
+    try {
+      const payload = {
+        broker: selectedBroker,
+        symbol: selectedSymbol,
+        side: ticketSide,
+        comment: "Orion Mercado",
+        ...(selectedAccountId ? { brokerAccountId: selectedAccountId as number } : {}),
+        ...(sl ? { sl: Number(sl) } : {}),
+        ...(tp ? { tp: Number(tp) } : {}),
+        ...(isMt5Pair ? { lot: qtyNum } : { quantity: qtyNum }),
+      };
+      const res = await api.engine.order(payload);
+      if (res.success) {
+        const data = (res.data || {}) as { ticket?: string | number };
+        toast.success(
+          `Orden ${ticketSide === "buy" ? "Compra" : "Venta"} enviada${
+            data.ticket ? ` · #${data.ticket}` : ""
+          }`
+        );
+        void loadPositions();
+        void loadTrades();
+        setBottomTab("positions");
+      } else {
+        toast.error((res as { error?: string }).error || "Error al enviar la orden");
+      }
+    } finally {
+      setIsSubmittingOrder(false);
+    }
+  }
+
+  async function handleClosePosition(broker: string, ticket: string | number) {
+    setClosingTicket(ticket);
+    try {
+      const res = await api.engine.closePosition(broker, ticket);
+      if (res.success) {
+        toast.success("Posición cerrada");
+        void loadPositions();
+        void loadTrades();
+      } else {
+        toast.error((res as { error?: string }).error || "Error al cerrar posición");
+      }
+    } finally {
+      setClosingTicket(null);
+    }
+  }
+
   const filteredPairs = useMemo(() => {
     const q = search.toLowerCase();
-    let list = BINANCE_PAIRS.filter(
+    let list = ALL_DISPLAY_PAIRS.filter(
       (p) =>
-        p.symbol.toLowerCase().includes(q) ||
-        p.base.toLowerCase().includes(q) ||
-        p.name.toLowerCase().includes(q)
+        (marketCategory === "all" || p.category === marketCategory) &&
+        (p.symbol.toLowerCase().includes(q) ||
+         p.base.toLowerCase().includes(q) ||
+         p.name.toLowerCase().includes(q))
     );
 
     if (!isAdmin) {
-      list = list.filter((p) => pairHealth(p.symbol, prices, pairStatus).working);
+      list = list.filter((p) => pairHealth(p, prices, pairStatus).working);
     }
 
     if (sortBy === "gainers") {
@@ -342,16 +556,17 @@ export default function MercadoPage() {
     } else {
       list = [...list].sort(
         (a, b) =>
-          Number(pairHealth(b.symbol, prices, pairStatus).working) -
-          Number(pairHealth(a.symbol, prices, pairStatus).working)
+          Number(pairHealth(b, prices, pairStatus).working) -
+          Number(pairHealth(a, prices, pairStatus).working)
       );
     }
     return list;
-  }, [search, sortBy, prices, pairStatus, isAdmin]);
+  }, [search, sortBy, prices, pairStatus, isAdmin, marketCategory]);
 
   const selectedPrice = prices.get(selectedSymbol);
   const selectedUp = (selectedPrice?.change || 0) >= 0;
   const digits = priceDigits(selectedPrice?.price || 0);
+  const livePrice = selectedPrice?.price || 0;
 
   function toggleDock(tab?: "watch" | "trade") {
     if (tab) {
@@ -374,359 +589,337 @@ export default function MercadoPage() {
   }
 
   const watchlistBody = (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 px-2 py-2">
-        <span className="flex-1" />
-        <button type="button" onClick={() => setSearchOpen((v) => !v)} className={`h-7 w-7 ${searchOpen ? "text-gold" : "text-white/40 hover:text-white"}`}>
-          ⌕
-        </button>
-        <button type="button" onClick={() => setSortBy(sortBy === "gainers" ? "watch" : "gainers")} className={`h-7 w-7 text-[11px] font-bold ${sortBy === "gainers" ? "text-gold" : "text-white/40"}`}>↑</button>
-        <button type="button" onClick={() => setSortBy(sortBy === "losers" ? "watch" : "losers")} className={`h-7 w-7 text-[11px] font-bold ${sortBy === "losers" ? "text-zinc-400" : "text-white/40"}`}>↓</button>
-      </div>
-      {searchOpen && (
-        <div className="px-2 pb-2">
-          <input
-            autoFocus
-            type="search"
-            autoComplete="off"
-            placeholder="BTC, ETH, SOL…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full border-b border-white/15 bg-transparent py-1.5 text-xs text-white outline-none focus:border-gold"
-          />
-        </div>
-      )}
-      <div className="grid grid-cols-[minmax(0,1.4fr)_1fr_0.9fr] gap-1 border-b border-white/10 px-2 py-1.5 text-[10px] uppercase tracking-wide text-white/30">
-        <span>Símbolo</span>
-        <span className="text-right">Precio</span>
-        <span className="text-right">24h</span>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {sortBy === "watch" && !search
-          ? WATCH_GROUPS.map((group) => {
-              const rows = filteredPairs.filter(group.match);
-              if (!rows.length) return null;
-              const collapsed = Boolean(collapsedGroups[group.id]);
-              return (
-                <div key={group.id}>
-                  <button
-                    type="button"
-                    onClick={() => setCollapsedGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))}
-                    className="flex w-full items-center gap-1 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
-                  >
-                    {group.label}
-                  </button>
-                  {!collapsed &&
-                    rows.map((p) => (
-                      <WatchRow
-                        key={p.symbol}
-                        pair={p}
-                        live={prices.get(p.symbol)}
-                        selected={selectedSymbol === p.symbol}
-                        working={pairHealth(p.symbol, prices, pairStatus).working}
-                        admin={isAdmin}
-                        onSelect={() => selectPair(p.symbol)}
-                      />
-                    ))}
-                </div>
-              );
-            })
-          : filteredPairs.map((p) => (
-              <WatchRow
-                key={p.symbol}
-                pair={p}
-                live={prices.get(p.symbol)}
-                selected={selectedSymbol === p.symbol}
-                working={pairHealth(p.symbol, prices, pairStatus).working}
-                admin={isAdmin}
-                onSelect={() => selectPair(p.symbol)}
-              />
-            ))}
-      </div>
-    </div>
+    <MarketWatchlist
+      marketCategory={marketCategory}
+      onCategoryChange={setMarketCategory}
+      searchOpen={searchOpen}
+      onToggleSearch={() => setSearchOpen((v) => !v)}
+      search={search}
+      onSearchChange={setSearch}
+      sortBy={sortBy}
+      onSortChange={setSortBy}
+      filteredPairs={filteredPairs}
+      collapsedGroups={collapsedGroups}
+      onToggleGroup={(id) =>
+        setCollapsedGroups((prev) => ({ ...prev, [id]: !prev[id] }))
+      }
+      prices={prices}
+      pairStatus={pairStatus}
+      selectedSymbol={selectedSymbol}
+      isAdmin={isAdmin}
+      onSelectPair={selectPair}
+    />
   );
 
-  const tradeBody = (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex gap-4 px-3 pt-3">
-        <button
-          type="button"
-          onClick={() => setTicketSide("buy")}
-          className={`text-[12px] uppercase tracking-wide ${
-            ticketSide === "buy" ? "text-gold" : "text-white/35 hover:text-white"
-          }`}
-        >
-          Comprar
-        </button>
-        <button
-          type="button"
-          onClick={() => setTicketSide("sell")}
-          className={`text-[12px] uppercase tracking-wide ${
-            ticketSide === "sell" ? "text-white" : "text-white/35 hover:text-white"
-          }`}
-        >
-          Vender
-        </button>
-      </div>
-      <div className="space-y-5 px-3 pt-5">
-        <label className="block text-[11px] text-white/40">
-          Precio
-          <input
-            readOnly
-            value={selectedPrice ? formatUsd(selectedPrice.price, digits) : "—"}
-            className="mt-1 w-full border-b border-white/15 bg-transparent py-2 font-mono text-sm text-white outline-none"
-          />
-        </label>
-        <label className="block text-[11px] text-white/40">
-          Cantidad
-          <input
-            value={qty}
-            onChange={(e) => setQty(e.target.value)}
-            className="mt-1 w-full border-b border-white/15 bg-transparent py-2 font-mono text-sm text-white outline-none focus:border-gold"
-          />
-        </label>
-        <Link
-          href={canTrade ? `/trading?symbol=${selectedSymbol}&side=${ticketSide}` : "/cuentas"}
-          className="inline-flex text-[13px] text-gold hover:text-gold-light"
-        >
-          {ticketSide === "buy" ? "Comprar" : "Vender"} {formatPair(selectedSymbol)}
-        </Link>
-        <p className="text-[11px] leading-relaxed text-white/30">
-          {canTrade ? "Abre el motor para enviar la orden DEMO o LIVE." : "Conecta cuenta o usa el plan Analista para operar."}
-        </p>
-      </div>
-      {canIndicators && (
-        <div className="mt-auto px-3 py-4">
-          <Link href="/indicadores" className="text-[12px] text-white/40 hover:text-gold">
-            Indicadores
-          </Link>
-        </div>
-      )}
-    </div>
+  const rightDockContent = (
+    <MarketOrderDrawer
+      rightTab={rightTab}
+      onTabChange={setRightTab}
+      onCloseDrawer={() => setRightDockOpen(false)}
+      selectedBroker={selectedBroker}
+      onBrokerChange={setSelectedBroker}
+      brokers={brokers}
+      isAccountConnected={isAccountConnected}
+      brokerAccounts={brokerAccounts}
+      selectedAccountId={selectedAccountId}
+      onAccountChange={setSelectedAccountId}
+      ticketSide={ticketSide}
+      onSideChange={setTicketSide}
+      selectedSymbol={selectedSymbol}
+      isMt5Pair={isMt5Pair}
+      qty={qty}
+      onQtyChange={setQty}
+      sl={sl}
+      onSlChange={setSl}
+      tp={tp}
+      onTpChange={setTp}
+      livePrice={livePrice}
+      digits={digits}
+      canOperateAccount={canOperateAccount}
+      isSubmittingOrder={isSubmittingOrder}
+      onSubmitOrder={() => void handleSubmitOrder()}
+      scripts={chartScripts}
+      inspectedIndicator={inspectedIndicator}
+      onInspectIndicator={(payload) => setInspectedIndicator(payload)}
+    />
   );
 
   return (
     <ModuleGate moduleId="market">
-    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-[#0a0a0a] text-white">
-      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-white/10 px-3">
-        <button
-          type="button"
-          onClick={() => toggleDock()}
-          className="hidden h-7 w-7 items-center justify-center text-white/45 hover:text-gold lg:inline-flex"
-          aria-label={dockOpen ? "Ocultar panel" : "Mostrar panel"}
-          title={dockOpen ? "Ocultar panel" : "Mostrar panel"}
-        >
-          {dockOpen ? "‹" : "›"}
-        </button>
-        <span className="font-mono text-sm font-bold text-white">{formatPair(selectedSymbol)}</span>
-        <span className={`font-mono text-lg font-black ${selectedUp ? "text-gold" : "text-zinc-500"}`}>
-          {selectedPrice ? formatUsd(selectedPrice.price, digits) : "—"}
-        </span>
-        <span className={`font-mono text-xs font-bold ${selectedUp ? "text-gold" : "text-zinc-500"}`}>
-          {selectedPrice ? `${selectedUp ? "+" : ""}${selectedPrice.change.toFixed(2)}%` : ""}
-        </span>
-        <span
-          className={`hidden items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase sm:inline-flex ${
-            streamConnected ? "text-gold" : "text-zinc-500"
-          }`}
-        >
-          <span className={`h-1.5 w-1.5 rounded-full ${streamConnected ? "animate-pulse bg-gold" : "bg-zinc-600"}`} />
-          {streamConnected ? "Live" : "Offline"}
-        </span>
-        <div className="ml-2 hidden items-center gap-0.5 md:flex">
-          {CHART_INTERVALS.map((tf) => (
+    <div className="relative flex h-full w-full min-w-0 overflow-hidden bg-[#0a0a0a] text-white">
+      {/* Left Watchlist Sidebar (Desktop — full height, manually resizable) */}
+      <aside
+        style={{ width: dockOpen ? `${leftDockWidth}px` : "0px" }}
+        className={`relative hidden shrink-0 flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] lg:flex ${
+          resizingLeft ? "" : "transition-[width] duration-200"
+        } ${dockOpen ? "" : "border-r-0"}`}
+      >
+        {dockOpen && (
+          <>
+            <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/10 px-3">
+              <span className="text-[12px] uppercase font-bold tracking-wider text-gold">Mercados</span>
+              <button
+                type="button"
+                onClick={() => setDockOpen(false)}
+                className="text-[12px] text-white/30 hover:text-white"
+                aria-label="Ocultar panel"
+              >
+                Ocultar
+              </button>
+            </div>
+            {watchlistBody}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Ajustar ancho de barra de mercados"
+              title="Arrastra para ajustar ancho · Doble clic para restablecer"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                leftResizeRef.current = { startX: e.clientX, startWidth: leftDockWidth };
+                setResizingLeft(true);
+              }}
+              onDoubleClick={() => {
+                setLeftDockWidth(DEFAULT_LEFT_WIDTH);
+                saveLeftDockWidth(DEFAULT_LEFT_WIDTH);
+              }}
+              className={`absolute inset-y-0 right-0 z-30 w-1.5 cursor-col-resize transition-colors ${
+                resizingLeft ? "bg-gold/70" : "hover:bg-gold/45"
+              }`}
+            />
+          </>
+        )}
+      </aside>
+
+      {/* Main Content Area: Top Bar + Chart / Right Panel */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex h-10 shrink-0 items-center gap-3 border-b border-white/10 px-4">
+          {!dockOpen && (
             <button
-              key={tf.value}
+              type="button"
+              onClick={() => toggleDock()}
+              className="hidden h-7 items-center gap-1 text-xs font-semibold text-white/50 hover:text-gold lg:inline-flex"
+              aria-label="Mostrar mercados"
+              title="Mostrar mercados"
+            >
+              <span>›</span>
+              <span className="text-[11px] uppercase tracking-wider">Mercados</span>
+            </button>
+          )}
+          <div className="ml-2 flex items-center gap-2.5 lg:ml-6">
+            <span className="font-mono text-sm font-bold text-white">{formatMarketPair(selectedSymbol)}</span>
+            <span className={`font-mono text-lg font-black ${selectedUp ? "text-gold" : "text-zinc-500"}`}>
+              {selectedPrice ? formatUsd(selectedPrice.price, digits) : "—"}
+            </span>
+            <span className={`font-mono text-xs font-bold ${selectedUp ? "text-gold" : "text-zinc-500"}`}>
+              {selectedPrice ? `${selectedUp ? "+" : ""}${selectedPrice.change.toFixed(2)}%` : ""}
+            </span>
+          </div>
+          <div className="ml-2 hidden items-center gap-0.5 md:flex">
+            {CHART_INTERVALS.map((tf) => (
+              <button
+                key={tf.value}
+                type="button"
+                onClick={() => {
+                  setChartTf(tf.value);
+                  saveChartPrefs({ interval: tf.value });
+                }}
+                className={`px-2 py-1 text-[10px] font-bold ${
+                  interval === tf.value ? "text-gold" : "text-zinc-500 hover:text-white"
+                }`}
+              >
+                {tf.label}
+              </button>
+            ))}
+            <span className="mx-1.5 h-3.5 w-px bg-white/10" />
+            <button
               type="button"
               onClick={() => {
-                setChartTf(tf.value);
-                saveChartPrefs({ interval: tf.value });
+                setRightTab("indicators");
+                setRightDockOpen(true);
               }}
-              className={`px-2 py-1 text-[10px] font-bold ${
-                interval === tf.value ? "text-gold" : "text-zinc-500 hover:text-white"
+              className={`flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold transition ${
+                rightDockOpen && rightTab === "indicators"
+                  ? "text-gold"
+                  : "text-zinc-400 hover:text-white"
               }`}
+              title="Abrir panel de indicadores"
             >
-              {tf.label}
+              <ModuleGlyph id="indicators" className="h-3.5 w-3.5" />
+              <span>Indicadores</span>
             </button>
-          ))}
-        </div>
-        <div className="ml-auto hidden gap-3 text-[10px] text-zinc-500 lg:flex">
-          <span>H <span className="font-mono text-zinc-200">{selectedPrice?.high ? formatUsd(selectedPrice.high, digits) : "—"}</span></span>
-          <span>L <span className="font-mono text-zinc-200">{selectedPrice?.low ? formatUsd(selectedPrice.low, digits) : "—"}</span></span>
-          <span>Vol <span className="font-mono text-gold">{formatCompact(selectedPrice?.quoteVolume || 0)}</span></span>
-        </div>
-        <div className="ml-auto flex gap-3 lg:hidden">
-          <button
-            type="button"
-            onClick={() => toggleDock("watch")}
-            className={`text-[11px] uppercase ${dockOpen && dockTab === "watch" ? "text-gold" : "text-white/45"}`}
-          >
-            Lista
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleDock("trade")}
-            className={`text-[11px] uppercase ${dockOpen && dockTab === "trade" ? "text-gold" : "text-white/45"}`}
-          >
-            Operar
-          </button>
-        </div>
-      </div>
+          </div>
+          <div className="ml-auto hidden gap-3 text-[10px] text-zinc-500 lg:flex items-center">
+            <span>H <span className="font-mono text-zinc-200">{selectedPrice?.high ? formatUsd(selectedPrice.high, digits) : "—"}</span></span>
+            <span>L <span className="font-mono text-zinc-200">{selectedPrice?.low ? formatUsd(selectedPrice.low, digits) : "—"}</span></span>
+            <span>Vol <span className="font-mono text-gold">{formatCompact(selectedPrice?.quoteVolume || 0)}</span></span>
 
-      <div className="relative flex min-h-0 flex-1">
-        <aside
-          className={`hidden shrink-0 flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] transition-[width] duration-200 lg:flex ${
-            dockOpen ? "w-72" : "w-0 border-r-0"
-          }`}
-        >
-          {dockOpen && (
-            <>
-              <div className="flex items-center gap-4 border-b border-white/10 px-3 py-2">
-                <button
-                  type="button"
-                  onClick={() => setDockTab("watch")}
-                  className={`text-[12px] uppercase tracking-wide ${
-                    dockTab === "watch" ? "text-gold" : "text-white/35 hover:text-white"
-                  }`}
-                >
-                  Lista
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDockTab("trade")}
-                  className={`text-[12px] uppercase tracking-wide ${
-                    dockTab === "trade" ? "text-gold" : "text-white/35 hover:text-white"
-                  }`}
-                >
-                  Operar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDockOpen(false)}
-                  className="ml-auto text-[12px] text-white/30 hover:text-white"
-                  aria-label="Ocultar panel"
-                >
-                  Ocultar
-                </button>
-              </div>
-              {dockTab === "watch" ? watchlistBody : tradeBody}
-            </>
-          )}
-        </aside>
-
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1">
-            {chartReady ? (
-              <LiveChart
-                symbol={selectedSymbol}
-                interval={interval}
-                fill
-                scripts={scripts}
-                onScriptsChange={persistScripts}
-                adminTools={isAdmin}
-                onScriptResults={(results) => {
-                  const next: Record<string, string> = {};
-                  for (const result of results) {
-                    if (result.error) next[result.id] = result.error;
-                  }
-                  setScriptErrors(next);
-                }}
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-sm text-zinc-500">Cargando gráfica...</div>
+            {/* Right panel toggle button (only shown in topbar when right sidebar is collapsed) */}
+            {!rightDockOpen && (
+              <button
+                type="button"
+                onClick={() => setRightDockOpen(true)}
+                className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-bold text-zinc-300 transition hover:border-gold/40 hover:text-gold"
+                title="Abrir panel operativo"
+              >
+                <span>Operar</span>
+                {positions.length > 0 && (
+                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-black">
+                    {positions.length}
+                  </span>
+                )}
+                <span className="text-[10px]">‹</span>
+              </button>
             )}
           </div>
-          <div className="shrink-0 border-t border-white/10 bg-[#0a0a0a]">
-            <div className="flex gap-4 border-b border-white/10 px-4 text-[11px] font-bold uppercase tracking-wider">
-              <span className="border-b-2 border-gold py-2 text-gold">Posiciones</span>
-              <span className="py-2 text-zinc-600">Órdenes</span>
-              <span className="py-2 text-zinc-600">Historial</span>
-            </div>
-            <div className="px-4 py-6 text-center text-xs text-zinc-500">Sin posiciones abiertas en este símbolo.</div>
-          </div>
-        </div>
-
-        {dockOpen && (
-          <button
-            type="button"
-            aria-label="Cerrar panel"
-            className="absolute inset-0 z-20 bg-black/50 lg:hidden"
-            onClick={() => setDockOpen(false)}
-          />
-        )}
-
-        <aside
-          className={`absolute inset-y-0 left-0 z-30 flex w-[min(100%,20rem)] flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] transition-transform duration-200 lg:hidden ${
-            dockOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
-        >
-          <div className="flex items-center gap-4 border-b border-white/10 px-3 py-2">
+          <div className="ml-auto flex gap-2 lg:hidden items-center">
             <button
               type="button"
-              onClick={() => setDockTab("watch")}
-              className={`text-[12px] uppercase ${dockTab === "watch" ? "text-gold" : "text-white/35"}`}
+              onClick={() => toggleDock("watch")}
+              className={`text-[11px] uppercase ${dockOpen && dockTab === "watch" ? "text-gold" : "text-white/45"}`}
             >
               Lista
             </button>
             <button
               type="button"
-              onClick={() => setDockTab("trade")}
-              className={`text-[12px] uppercase ${dockTab === "trade" ? "text-gold" : "text-white/35"}`}
+              onClick={() => setRightDockOpen(!rightDockOpen)}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] uppercase font-bold transition border ${
+                rightDockOpen
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                  : "border-zinc-800 bg-zinc-900 text-zinc-400"
+              }`}
             >
               Operar
-            </button>
-            <button type="button" onClick={() => setDockOpen(false)} className="ml-auto text-white/40">
-              ×
+              {positions.length > 0 && (
+                <span className="rounded-full bg-emerald-500 px-1 text-[8px] font-bold text-black">
+                  {positions.length}
+                </span>
+              )}
             </button>
           </div>
-          {dockTab === "watch" ? watchlistBody : tradeBody}
-        </aside>
+        </div>
+
+        <div className="relative flex min-h-0 flex-1">
+          {/* Center: Chart + Bottom Positions */}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div
+              className="relative min-h-0 flex-1"
+              onDragOver={handleChartDragOver}
+              onDragLeave={handleChartDragLeave}
+              onDrop={handleChartDrop}
+            >
+              {isDraggingIndicator && (
+                <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-gold/70 bg-black/55 backdrop-blur-[2px]">
+                  <span className="rounded-full bg-gold/15 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-gold">
+                    Suelta aquí para aplicar el indicador en la gráfica
+                  </span>
+                </div>
+              )}
+              {chartReady ? (
+                <LiveChart
+                  symbol={selectedSymbol}
+                  interval={interval}
+                  fill
+                  scripts={chartScripts}
+                  onScriptsChange={handleChartScriptsChange}
+                  onInspectScript={(id) => setInspectedIndicator({ kind: "script", id })}
+                  adminTools={isAdmin}
+                  onScriptResults={(results) => {
+                    const next: Record<string, string> = {};
+                    for (const result of results) {
+                      if (result.error) next[result.id] = result.error;
+                    }
+                    setScriptErrors(next);
+                  }}
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm text-zinc-500">Cargando gráfica...</div>
+              )}
+            </div>
+            {inspectedDetails ? (
+              <IndicatorSourceDrawer
+                open
+                name={inspectedDetails.name}
+                categoryLabel={inspectedDetails.categoryLabel}
+                source={inspectedDetails.source}
+                symbol={selectedSymbol}
+                activeOnChart={inspectedDetails.activeOnChart}
+                blocked={inspectedDetails.blocked}
+                error={inspectedDetails.error}
+                canEdit={canIndicators}
+                onSaveSource={handleSaveInspectedSource}
+                onClose={() => setInspectedIndicator(null)}
+              />
+            ) : (
+              <MarketBottomPanel
+                bottomTab={bottomTab}
+                onTabChange={setBottomTab}
+                positions={positions}
+                trades={trades}
+                openPnl={openPnl}
+                closingTicket={closingTicket}
+                onClosePosition={(broker, ticket) => void handleClosePosition(broker, ticket)}
+              />
+            )}
+          </div>
+        </div>
       </div>
+
+      {/* Right Dock: Operativas / Indicadores (Desktop — full height up to the top edge) */}
+      <aside
+        className={`hidden shrink-0 flex-col overflow-hidden border-l border-white/10 bg-[#08080a] transition-[width] duration-200 lg:flex ${
+          rightDockOpen ? "w-[285px]" : "w-0 border-l-0"
+        }`}
+      >
+        {rightDockOpen && rightDockContent}
+      </aside>
+
+      {/* Left Drawer (Mobile) */}
+      {dockOpen && (
+        <button
+          type="button"
+          aria-label="Cerrar panel"
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          onClick={() => setDockOpen(false)}
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-[min(100%,20rem)] flex-col overflow-hidden border-r border-white/10 bg-[#0a0a0a] transition-transform duration-200 lg:hidden ${
+          dockOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
+          <span className="text-[12px] uppercase font-bold tracking-wider text-gold">Mercados</span>
+          <button
+            type="button"
+            onClick={() => setDockOpen(false)}
+            className="flex h-6 w-6 items-center justify-center rounded text-white/40 hover:text-white"
+            aria-label="Cerrar panel de mercados"
+          >
+            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        {watchlistBody}
+      </aside>
+
+      {/* Right Drawer (Mobile) */}
+      {rightDockOpen && (
+        <button
+          type="button"
+          aria-label="Cerrar panel operativo"
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          onClick={() => setRightDockOpen(false)}
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 right-0 z-40 flex w-[min(100%,19rem)] flex-col overflow-hidden border-l border-white/10 bg-[#0a0a0a] transition-transform duration-200 lg:hidden ${
+          rightDockOpen ? "translate-x-0" : "translate-x-full"
+        }`}
+      >
+        {rightDockContent}
+      </aside>
     </div>
     </ModuleGate>
-  );
-}
-
-function WatchRow({
-  pair,
-  live,
-  selected,
-  working,
-  admin,
-  onSelect,
-}: {
-  pair: BinancePair;
-  live?: LivePrice;
-  selected: boolean;
-  working: boolean;
-  admin: boolean;
-  onSelect: () => void;
-}) {
-  const price = live?.price;
-  const pct = live?.change;
-  const up = (pct || 0) >= 0;
-  const tone = !working ? "text-zinc-600" : up ? "text-gold" : "text-zinc-500";
-  const digits = priceDigits(price || 0);
-
-  return (
-    <button
-      type="button"
-      disabled={admin ? false : !working}
-      onClick={onSelect}
-      className={`grid w-full grid-cols-[minmax(0,1.4fr)_1fr_0.9fr] items-center gap-1 border-l-2 px-2 py-[6px] text-left text-[12px] ${
-        selected ? "border-gold bg-gold/[0.07]" : "border-transparent hover:bg-white/[0.03]"
-      } ${!working ? "opacity-40" : ""}`}
-    >
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${working ? "bg-gold" : "bg-zinc-600"}`} />
-        <span className="truncate font-medium text-white">{formatPair(pair.symbol)}</span>
-      </span>
-      <span className={`text-right font-mono ${working ? "text-white" : "text-zinc-600"}`}>
-        {working && price ? formatUsd(price, digits) : "—"}
-      </span>
-      <span className={`text-right font-mono ${tone}`}>
-        {working && pct != null ? `${up ? "+" : ""}${pct.toFixed(2)}%` : "—"}
-      </span>
-    </button>
   );
 }
