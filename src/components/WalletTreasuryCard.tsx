@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
 import { api, type SolanaBalance, type WalletPublic } from "@/lib/api";
 import { safeExternalUrl } from "@/lib/safeUrl";
 import { toast } from "@/lib/toast";
@@ -44,6 +45,7 @@ export default function WalletTreasuryCard({
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState<"airdrop" | null>(null);
   const [action, setAction] = useState<ActionModal>(null);
+  const reduced = useReducedMotion();
   const cluster = balance?.cluster || "devnet";
   const explorerHref = safeExternalUrl(balance?.explorerUrl);
 
@@ -92,13 +94,21 @@ export default function WalletTreasuryCard({
   const clusterLabel = cluster === "mainnet-beta" ? "Mainnet" : "Devnet";
 
   return (
-    <article
-      className={`flex h-full flex-col justify-between rounded-2xl border p-5 transition ${
+    <motion.article
+      whileHover={reduced ? undefined : { y: -2 }}
+      transition={{ duration: 0.2 }}
+      className={`relative flex h-full flex-col justify-between overflow-hidden rounded-[24px] border p-5 backdrop-blur-2xl transition-colors ${
         wallet.isPrimary
-          ? "border-gold/30 bg-gradient-to-b from-gold/[0.05] to-white/[0.015]"
-          : "border-white/[0.08] bg-white/[0.02] hover:border-white/15"
+          ? "border-gold/30 bg-[#0a0a0a]/90 shadow-[0_16px_44px_rgba(0,0,0,0.75)]"
+          : "border-white/[0.08] bg-[#0a0a0a]/80 hover:border-white/15 hover:bg-[#0d0d0d]"
       }`}
     >
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-10 top-0 h-px ${
+          wallet.isPrimary ? "orion-hairline opacity-90" : "bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-60"
+        }`}
+      />
       <div>
         {/* Cabecera */}
         <div className="flex items-start justify-between gap-3">
@@ -329,6 +339,6 @@ export default function WalletTreasuryCard({
           </div>
         </div>
       </FloatingModal>
-    </article>
+    </motion.article>
   );
 }

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint"
@@ -15,6 +15,7 @@
     "@firebase/app": "0.16.8",
     "@firebase/auth": "1.13.13",
     "@solana/web3.js": "^1.98.4",
+    "framer-motion": "^15.0.3",
     "lightweight-charts": "^5.2.0",
     "next": "16.5.3",
     "react": "19.2.4",

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { api } from "@/lib/api";
 import { clearSession, displayName, getUser } from "@/lib/auth";
 import { canAccessPath, deskNavHrefs, PLAN_LABELS, userPlan } from "@/lib/plans";
@@ -11,6 +12,7 @@ import { isStaff, isSuperAdmin } from "@/lib/roles";
 import { getLocale, setLocale, subscribeLocale, t, type AppLocale, type LocaleKey } from "@/lib/locale";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
 import NetworkStatusBadge from "@/components/NetworkStatusBadge";
+import { SPATIAL_EASE, SPATIAL_SPRING } from "@/components/MotionPrimitives";
 
 const NAV: Array<{ href: string; label: string; icon: string; i18n?: LocaleKey }> = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
@@ -26,6 +28,7 @@ export default function DeskTopbar() {
   const pathname = usePathname();
   const router = useRouter();
   const user = getUser();
+  const reduced = useReducedMotion();
   const [locale, setLocaleState] = useState<AppLocale>("es");
   const [dockOpen, setDockOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
@@ -98,61 +101,93 @@ export default function DeskTopbar() {
 
   return (
     <>
-      {/* 1. Menú inferior desplegable en forma de burbujas con solo íconos */}
+      {/* 1. Cápsula flotante inferior Spatial Dark Glass */}
       <div
         ref={dockRef}
-        className="pointer-events-none fixed bottom-3 left-1/2 z-[90] flex -translate-x-1/2 flex-col items-center gap-2.5"
+        className="pointer-events-none fixed bottom-4 left-1/2 z-[90] flex -translate-x-1/2 flex-col items-center gap-2.5"
       >
-        <nav
-          aria-label="Navegación principal"
-          aria-hidden={!dockOpen}
-          className={`flex items-center gap-2.5 px-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-            dockOpen
-              ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
-              : "pointer-events-none translate-y-4 scale-90 opacity-0"
-          }`}
-        >
-          {links.map((link, idx) => {
-            const active =
-              pathname === link.href || (link.href === "/mercado" && pathname.startsWith("/mercado"));
-            const label = link.i18n ? t(link.i18n, locale) : link.label;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                aria-label={label}
-                title={label}
-                style={{
-                  transitionDelay: dockOpen ? `${idx * 28}ms` : "0ms",
-                }}
-                className={`group relative flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-xl transition-all duration-250 hover:-translate-y-1.5 hover:scale-110 ${
-                  active
-                    ? "border-gold/70 bg-gradient-to-b from-gold/25 to-gold/10 text-gold shadow-[0_0_26px_rgba(20,184,166,0.34),inset_0_1px_0_rgba(255,255,255,0.2)]"
-                    : "border-white/12 bg-gradient-to-b from-white/[0.07] to-[#080a10]/92 text-white/75 shadow-[0_12px_28px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-gold/45 hover:text-gold"
-                }`}
-              >
-                <ModuleGlyph id={link.icon} className="h-5 w-5" />
-                <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-[#0a0d14]/95 px-2.5 py-1 text-[10px] font-medium tracking-wide text-white opacity-0 shadow-lg backdrop-blur-md transition-all duration-150 group-hover:-translate-y-0.5 group-hover:opacity-100">
-                  {label}
-                </span>
-              </Link>
-            );
-          })}
-        </nav>
+        <AnimatePresence>
+          {dockOpen && (
+            <motion.nav
+              aria-label="Navegación principal"
+              initial={
+                reduced
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: 16, scale: 0.92, filter: "blur(8px)" }
+              }
+              animate={
+                reduced
+                  ? { opacity: 1 }
+                  : { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }
+              }
+              exit={
+                reduced
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: 12, scale: 0.94, filter: "blur(6px)" }
+              }
+              transition={reduced ? { duration: 0.15 } : SPATIAL_SPRING}
+              className="pointer-events-auto relative flex items-center gap-2 rounded-full border border-white/12 bg-[#0a0a0a]/80 px-3 py-2 shadow-[0_18px_50px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-3xl"
+            >
+              <span
+                aria-hidden="true"
+                className="orion-hairline pointer-events-none absolute inset-x-10 top-0 h-px opacity-70"
+              />
+              {links.map((link, idx) => {
+                const active =
+                  pathname === link.href || (link.href === "/mercado" && pathname.startsWith("/mercado"));
+                const label = link.i18n ? t(link.i18n, locale) : link.label;
+                return (
+                  <motion.div
+                    key={link.href}
+                    initial={reduced ? false : { opacity: 0, y: 8, scale: 0.88 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{
+                      delay: reduced ? 0 : idx * 0.025,
+                      duration: 0.22,
+                      ease: SPATIAL_EASE,
+                    }}
+                    whileHover={reduced ? undefined : { y: -4, scale: 1.09 }}
+                    whileTap={reduced ? undefined : { scale: 0.94 }}
+                  >
+                    <Link
+                      href={link.href}
+                      aria-label={label}
+                      title={label}
+                      className={`group relative flex h-11 w-11 items-center justify-center rounded-full border transition-colors duration-200 ${
+                        active
+                          ? "border-gold/65 bg-gold/18 text-gold shadow-[0_0_24px_rgba(20,184,166,0.38),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                          : "border-white/[0.08] bg-white/[0.04] text-white/70 hover:border-gold/40 hover:bg-white/[0.09] hover:text-gold"
+                      }`}
+                    >
+                      <ModuleGlyph id={link.icon} className="h-[18px] w-[18px]" />
+                      <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/12 bg-[#0a0a0a]/95 px-2.5 py-1 text-[10px] font-medium tracking-wide text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:-translate-y-0.5 group-hover:opacity-100">
+                        {label}
+                      </span>
+                    </Link>
+                  </motion.div>
+                );
+              })}
+            </motion.nav>
+          )}
+        </AnimatePresence>
 
-        <button
+        <motion.button
           type="button"
+          whileHover={reduced ? undefined : { scale: 1.06 }}
+          whileTap={reduced ? undefined : { scale: 0.94 }}
           onClick={() => setDockOpen((v) => !v)}
           aria-expanded={dockOpen}
           aria-label={dockOpen ? "Ocultar menú" : "Desplegar menú"}
-          className={`pointer-events-auto flex h-8 w-14 items-center justify-center rounded-full border backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.7)] transition-all duration-200 hover:scale-105 ${
+          className={`pointer-events-auto flex h-8 w-14 items-center justify-center rounded-full border backdrop-blur-2xl shadow-[0_10px_28px_rgba(0,0,0,0.8)] transition-colors duration-200 ${
             dockOpen
-              ? "border-gold/50 bg-gold/15 text-gold"
-              : "border-white/12 bg-[#0a0d14]/88 text-white/70 hover:border-white/25 hover:text-white"
+              ? "border-gold/55 bg-gold/15 text-gold shadow-[0_0_20px_rgba(20,184,166,0.28)]"
+              : "border-white/12 bg-white/[0.05] text-white/65 hover:border-white/25 hover:bg-white/[0.09] hover:text-white"
           }`}
         >
-          <svg
-            className={`h-4 w-4 transition-transform duration-300 ${dockOpen ? "rotate-180" : ""}`}
+          <motion.svg
+            animate={{ rotate: dockOpen ? 180 : 0 }}
+            transition={{ duration: 0.25, ease: SPATIAL_EASE }}
+            className="h-4 w-4"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -161,30 +196,35 @@ export default function DeskTopbar() {
             strokeLinejoin="round"
           >
             <path d="M18 15l-6-6-6 6" />
-          </svg>
-        </button>
+          </motion.svg>
+        </motion.button>
       </div>
 
-      {/* 2. Panel desplegable desde la derecha con flecha (Perfil, Configuración y controles rápidos) */}
-      <div
+      {/* 2. Panel flotante derecho Spatial Dark Glass */}
+      <motion.div
         ref={rightRef}
-        className={`fixed right-0 top-1/2 z-[95] flex -translate-y-1/2 items-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          rightOpen ? "translate-x-0" : "translate-x-[272px]"
-        }`}
+        initial={false}
+        animate={{ x: rightOpen ? 0 : 272 }}
+        transition={reduced ? { duration: 0.15 } : SPATIAL_SPRING}
+        className="fixed right-0 top-1/2 z-[95] flex -translate-y-1/2 items-center"
       >
-        <button
+        <motion.button
           type="button"
+          whileHover={reduced ? undefined : { scale: 1.04 }}
+          whileTap={reduced ? undefined : { scale: 0.95 }}
           onClick={() => setRightOpen((v) => !v)}
           aria-expanded={rightOpen}
           aria-label={rightOpen ? "Ocultar perfil y configuración" : "Desplegar perfil y configuración"}
-          className={`flex h-14 w-8 shrink-0 items-center justify-center rounded-l-2xl border border-r-0 backdrop-blur-xl shadow-[-8px_0_28px_rgba(0,0,0,0.7)] transition-colors ${
+          className={`flex h-14 w-8 shrink-0 items-center justify-center rounded-l-2xl border border-r-0 backdrop-blur-2xl shadow-[-8px_0_28px_rgba(0,0,0,0.8)] transition-colors ${
             rightOpen
-              ? "border-gold/45 bg-[#0a0d14]/95 text-gold"
-              : "border-white/12 bg-[#0a0d14]/88 text-white/70 hover:border-gold/40 hover:text-gold"
+              ? "border-gold/45 bg-[#0a0a0a]/95 text-gold"
+              : "border-white/12 bg-white/[0.05] text-white/65 hover:border-gold/40 hover:bg-white/[0.09] hover:text-gold"
           }`}
         >
-          <svg
-            className={`h-4 w-4 transition-transform duration-300 ${rightOpen ? "rotate-180" : ""}`}
+          <motion.svg
+            animate={{ rotate: rightOpen ? 180 : 0 }}
+            transition={{ duration: 0.25, ease: SPATIAL_EASE }}
+            className="h-4 w-4"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -193,17 +233,22 @@ export default function DeskTopbar() {
             strokeLinejoin="round"
           >
             <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
+          </motion.svg>
+        </motion.button>
 
         <aside
           aria-label="Perfil y configuración"
           aria-hidden={!rightOpen}
-          className="w-[272px] max-h-[88dvh] overflow-y-auto scrollbar-none rounded-l-3xl border border-r-0 border-white/12 bg-[#080a10]/94 p-4 shadow-[-20px_0_60px_rgba(0,0,0,0.85)] backdrop-blur-2xl"
+          className="relative w-[272px] max-h-[88dvh] overflow-y-auto no-scrollbar rounded-l-3xl border border-r-0 border-white/12 bg-[#0a0a0a]/92 p-4 shadow-[-24px_0_72px_rgba(0,0,0,0.92)] backdrop-blur-3xl"
         >
+          <span
+            aria-hidden="true"
+            className="orion-hairline pointer-events-none absolute inset-x-8 top-0 h-px opacity-70"
+          />
+
           {/* Identidad de usuario */}
           <div className="flex items-center gap-3 pb-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.05] text-gold">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.05] text-gold shadow-[0_0_16px_rgba(20,184,166,0.18)]">
               <ModuleGlyph id="user" className="h-4 w-4" />
             </div>
             <div className="min-w-0 flex-1">
@@ -212,9 +257,9 @@ export default function DeskTopbar() {
             </div>
           </div>
 
-          <div className="h-px bg-white/10" />
+          <div className="h-px bg-white/[0.08]" />
 
-          {/* Controles rápidos (Latencia desplegable sin recortes, REAL, Operar) */}
+          {/* Controles rápidos */}
           <div className="space-y-2.5 py-3.5">
             <NetworkStatusBadge
               variant="inline"
@@ -225,17 +270,19 @@ export default function DeskTopbar() {
               }
             />
 
-            <Link
-              href={operateHref}
-              onClick={() => setRightOpen(false)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gold py-2.5 text-xs font-bold text-black shadow-lg shadow-gold/20 transition hover:bg-gold-light"
-            >
-              <ModuleGlyph id="trading" className="h-3.5 w-3.5" />
-              Operar
-            </Link>
+            <motion.div whileHover={reduced ? undefined : { scale: 1.02 }} whileTap={reduced ? undefined : { scale: 0.98 }}>
+              <Link
+                href={operateHref}
+                onClick={() => setRightOpen(false)}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gold py-2.5 text-xs font-bold text-black shadow-[0_8px_24px_rgba(20,184,166,0.28)] transition hover:bg-gold-light"
+              >
+                <ModuleGlyph id="trading" className="h-3.5 w-3.5" />
+                Operar
+              </Link>
+            </motion.div>
           </div>
 
-          <div className="h-px bg-white/10" />
+          <div className="h-px bg-white/[0.08]" />
 
           {/* Enlaces de perfil y configuración */}
           <div className="space-y-0.5 py-2.5">
@@ -305,72 +352,96 @@ export default function DeskTopbar() {
             />
           </div>
 
-          <div className="h-px bg-white/10" />
+          <div className="h-px bg-white/[0.08]" />
 
-          <button
+          <motion.button
             type="button"
+            whileTap={reduced ? undefined : { scale: 0.97 }}
             onClick={requestLogout}
             className="mt-2.5 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-red-400 transition hover:bg-red-500/10"
           >
             <ModuleGlyph id="logout" className="h-4 w-4" />
             {t("navSalida", locale)}
-          </button>
+          </motion.button>
         </aside>
-      </div>
+      </motion.div>
 
-      {/* Modal propio de confirmación de cierre de sesión */}
-      {logoutModalOpen &&
-        typeof document !== "undefined" &&
+      {/* Modal de confirmación de cierre de sesión con animación spring */}
+      {typeof document !== "undefined" &&
         createPortal(
-          <div
-            className="fixed inset-0 z-[150] flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget && !loggingOut) setLogoutModalOpen(false);
-            }}
-          >
-            <div
-              role="alertdialog"
-              aria-modal="true"
-              className="animate-orion-toast-in relative w-full max-w-[350px] overflow-hidden rounded-2xl border border-red-500/25 bg-[#07090f]/96 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.88)] backdrop-blur-2xl"
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-red-500/75 to-transparent"
-              />
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-400 ring-1 ring-red-500/30">
-                  <ModuleGlyph id="logout" className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-red-400">
-                    Cerrar sesión
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
-                    ¿Seguro que deseas salir de tu sesión en Orion?
-                  </p>
-                </div>
-              </div>
+          <AnimatePresence>
+            {logoutModalOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                className="fixed inset-0 z-[150] flex items-center justify-center bg-black/80 px-4 backdrop-blur-md"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget && !loggingOut) setLogoutModalOpen(false);
+                }}
+              >
+                <motion.div
+                  role="alertdialog"
+                  aria-modal="true"
+                  initial={
+                    reduced
+                      ? { opacity: 0 }
+                      : { opacity: 0, scale: 0.94, y: 12, filter: "blur(6px)" }
+                  }
+                  animate={
+                    reduced
+                      ? { opacity: 1 }
+                      : { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }
+                  }
+                  exit={
+                    reduced
+                      ? { opacity: 0 }
+                      : { opacity: 0, scale: 0.96, y: 6, filter: "blur(4px)" }
+                  }
+                  transition={reduced ? { duration: 0.15 } : SPATIAL_SPRING}
+                  className="relative w-full max-w-[350px] overflow-hidden rounded-[24px] border border-red-500/25 bg-[#0a0a0a]/96 p-5 shadow-[0_28px_80px_rgba(0,0,0,0.92)] backdrop-blur-3xl"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-red-500/75 to-transparent"
+                  />
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-400 ring-1 ring-red-500/30">
+                      <ModuleGlyph id="logout" className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-red-400">
+                        Cerrar sesión
+                      </h3>
+                      <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
+                        ¿Seguro que deseas salir de tu sesión en Orion?
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="mt-5 flex items-center justify-end gap-2.5 border-t border-white/[0.07] pt-3.5">
-                <button
-                  type="button"
-                  disabled={loggingOut}
-                  onClick={() => setLogoutModalOpen(false)}
-                  className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-40"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={loggingOut}
-                  onClick={() => void confirmLogout()}
-                  className="rounded-xl bg-red-500 px-4 py-2 text-xs font-bold text-white shadow-[0_0_20px_rgba(239,68,68,0.28)] transition hover:bg-red-400 disabled:opacity-50"
-                >
-                  {loggingOut ? "Saliendo..." : "Salir"}
-                </button>
-              </div>
-            </div>
-          </div>,
+                  <div className="mt-5 flex items-center justify-end gap-2.5 border-t border-white/[0.07] pt-3.5">
+                    <button
+                      type="button"
+                      disabled={loggingOut}
+                      onClick={() => setLogoutModalOpen(false)}
+                      className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-40"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loggingOut}
+                      onClick={() => void confirmLogout()}
+                      className="rounded-xl bg-red-500 px-4 py-2 text-xs font-bold text-white shadow-[0_0_20px_rgba(239,68,68,0.28)] transition hover:bg-red-400 disabled:opacity-50"
+                    >
+                      {loggingOut ? "Saliendo..." : "Salir"}
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
           document.body
         )}
     </>
@@ -394,10 +465,10 @@ function DrawerLink({
     <Link
       href={href}
       onClick={onClick}
-      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition ${
+      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition duration-150 ${
         active
-          ? "bg-gold/12 font-semibold text-gold"
-          : "text-white/75 hover:bg-white/[0.05] hover:text-white"
+          ? "border border-gold/25 bg-gold/12 font-semibold text-gold shadow-[0_0_16px_rgba(20,184,166,0.12)]"
+          : "border border-transparent text-white/75 hover:bg-white/[0.05] hover:text-white"
       }`}
     >
       <ModuleGlyph id={icon} className={`h-4 w-4 ${active ? "text-gold" : "text-white/45"}`} />

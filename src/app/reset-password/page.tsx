@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   confirmPasswordReset,
   signInWithEmailAndPassword,
@@ -11,12 +12,18 @@ import {
 import { api } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 import { isPasswordStrong, PASSWORD_POLICY_MESSAGE } from "@/lib/passwordPolicy";
+import AuthSpatialShell from "@/components/AuthSpatialShell";
 import PasswordStrengthHints from "@/components/PasswordStrengthHints";
+import { StaggerGroup, StaggerItem, SPATIAL_SPRING } from "@/components/MotionPrimitives";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
 import { toast } from "@/lib/toast";
 
+const INPUT_CLASS =
+  "w-full rounded-xl border border-white/[0.1] bg-white/[0.03] px-3.5 py-2.5 text-[13px] font-light text-white placeholder-white/25 backdrop-blur-md outline-none transition-all duration-200 hover:border-white/20 focus:border-teal-400/65 focus:bg-white/[0.06] focus:shadow-[0_0_0_3px_rgba(20,184,166,0.12)]";
+
 function ResetPasswordForm() {
   const router = useRouter();
+  const reduced = useReducedMotion();
   const searchParams = useSearchParams();
   const oobCode = searchParams.get("oobCode");
   const mode = searchParams.get("mode");
@@ -61,12 +68,9 @@ function ResetPasswordForm() {
       })
       .catch(() => {
         if (!cancelled) {
-          toast.error(
-            "Este enlace de Firebase ya expiró o Gmail lo usó al escanearlo. Vuelve a Recuperar contraseña y usa el botón de Orion."
-          );
-          setOobError(
-            "Este enlace de Firebase ya expiró o Gmail lo usó al escanearlo. Vuelve a Recuperar contraseña y usa el botón de Orion."
-          );
+          const msg = "Este enlace expiró. Genera uno nuevo desde Recuperar contraseña.";
+          toast.error(msg);
+          setOobError(msg);
         }
       })
       .finally(() => {
@@ -105,23 +109,21 @@ function ResetPasswordForm() {
         const idToken = await cred.user.getIdToken();
         const res = await api.auth.resetPasswordFromFirebase(idToken, newPassword);
         if (!res.success) {
-          toast.error(res.error || "La clave de Firebase cambió, pero Orion no se actualizó.");
+          toast.error(res.error || "No se pudo actualizar Orion.");
           setLoading(false);
           return;
         }
         toast.success("Contraseña restablecida con éxito.");
         setTimeout(() => router.push("/"), 2000);
       } catch {
-        toast.error(
-          "No se pudo usar este enlace de Firebase. Vuelve a Recuperar contraseña y abre el botón de Orion."
-        );
+        toast.error("No se pudo usar este enlace. Genera uno nuevo.");
       }
       setLoading(false);
       return;
     }
 
     if (!token.trim()) {
-      toast.error("Ingresa un token de recuperación válido");
+      toast.error("Ingresa un token válido");
       setLoading(false);
       return;
     }
@@ -136,130 +138,141 @@ function ResetPasswordForm() {
     setLoading(false);
   }
 
+  const canSubmit = !loading && isPasswordValid && passwordsMatch;
+
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#07090e] p-6 text-white font-sans">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex justify-center">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gold text-black font-black text-lg shadow-xl shadow-gold/20">
-              AT
-            </div>
-            <span className="text-xl font-bold tracking-wide text-white">Orion</span>
-          </Link>
-        </div>
-
-        <div className="rounded-3xl border border-zinc-800 bg-[#0a0d16] p-8 shadow-2xl space-y-5">
-          <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Establecer Nueva Contraseña</h1>
-            <p className="text-xs text-zinc-400 mt-1">
-              {isFirebaseReset
-                ? "Define tu nueva clave. El enlace se confirma al guardar, no al abrir la página."
-                : "Debe tener 8+ caracteres, mayúsculas, minúsculas, un número y un símbolo."}
-            </p>
-          </div>
-
-          {oobError && (
-            <Link href="/forgot-password" className="inline-block text-xs font-bold text-gold hover:underline">
-              Generar enlace de Orion →
+    <AuthSpatialShell
+      mode="recovery"
+      heading="Nueva contraseña"
+      maxWidthClass="max-w-[360px]"
+    >
+      <StaggerGroup className="space-y-4">
+        {oobError && (
+          <StaggerItem className="space-y-2 rounded-xl border border-rose-500/30 bg-rose-500/[0.08] p-3 text-xs text-rose-200">
+            <p className="font-light">{oobError}</p>
+            <Link
+              href="/forgot-password"
+              className="inline-flex rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-black hover:bg-neutral-200"
+            >
+              Generar enlace
             </Link>
-          )}
+          </StaggerItem>
+        )}
 
-          {checkingCode && (
-            <p className="text-xs text-zinc-400">Comprobando el enlace...</p>
-          )}
+        {checkingCode && (
+          <StaggerItem>
+            <p className="text-center text-xs text-white/45">Verificando enlace...</p>
+          </StaggerItem>
+        )}
 
-          {!oobError && !checkingCode && (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {!isFirebaseReset && !token && (
-                <div>
-                  <label className="mb-1.5 block text-xs text-zinc-400 font-medium">
-                    Token de Recuperación
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={token}
-                    onChange={(e) => setToken(e.target.value)}
-                    placeholder="Pegar token de recuperación aquí..."
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-3 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-gold transition-all"
-                  />
-                </div>
-              )}
+        {!oobError && !checkingCode && (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {!isFirebaseReset && !token && (
+              <StaggerItem>
+                <label className="mb-1.5 block text-[11px] font-light text-white/50">
+                  Token
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  placeholder="Pegar token..."
+                  className={`${INPUT_CLASS} font-mono text-xs`}
+                />
+              </StaggerItem>
+            )}
 
-              {emailHint && (
-                <p className="text-[11px] text-zinc-400">
+            {emailHint && (
+              <StaggerItem>
+                <p className="text-xs font-light text-white/45">
                   Cuenta: <span className="text-white">{emailHint}</span>
                 </p>
-              )}
+              </StaggerItem>
+            )}
 
-              <div>
-                <label className="mb-1.5 block text-xs text-zinc-400 font-medium">Nueva Contraseña</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Ej: Orion#2026"
-                    className="w-full rounded-xl border border-zinc-800 bg-[#111726] px-4 py-3 pr-10 text-xs text-white placeholder-zinc-500 outline-none focus:border-gold transition-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? "Ocultar contraseña" : "Ver contraseña"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors p-1"
-                  >
-                    {showPassword ? (
-                      <ModuleGlyph id="eye-off" className="h-4 w-4" />
-                    ) : (
-                      <ModuleGlyph id="eye" className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs text-zinc-400 font-medium">
-                  Confirmar Nueva Contraseña
-                </label>
+            <StaggerItem>
+              <label className="mb-1.5 block text-[11px] font-light text-white/50">
+                Nueva contraseña
+              </label>
+              <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
                   required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Ej: Orion#2026"
-                  className={`w-full rounded-xl border bg-[#111726] px-4 py-3 text-xs text-white placeholder-zinc-500 outline-none transition-all ${
-                    confirmPassword && !passwordsMatch
-                      ? "border-red-500 focus:border-red-500"
-                      : "border-zinc-800 focus:border-gold"
-                  }`}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className={`${INPUT_CLASS} pr-10`}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Ocultar contraseña" : "Ver contraseña"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-white/40 transition-colors hover:text-white"
+                >
+                  {showPassword ? (
+                    <ModuleGlyph id="eye-off" className="h-4 w-4" />
+                  ) : (
+                    <ModuleGlyph id="eye" className="h-4 w-4" />
+                  )}
+                </button>
               </div>
+            </StaggerItem>
 
+            <StaggerItem>
+              <label className="mb-1.5 block text-[11px] font-light text-white/50">
+                Confirmar contraseña
+              </label>
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="••••••••"
+                className={`w-full rounded-xl border bg-white/[0.03] px-3.5 py-2.5 text-[13px] font-light text-white placeholder-white/25 backdrop-blur-md outline-none transition-all duration-200 focus:bg-white/[0.06] ${
+                  confirmPassword && !passwordsMatch
+                    ? "border-rose-500/75 focus:border-rose-400"
+                    : confirmPassword && passwordsMatch
+                      ? "border-emerald-400/50 focus:border-emerald-400/80"
+                      : "border-white/[0.1] hover:border-white/20 focus:border-teal-400/65"
+                }`}
+              />
               {confirmPassword && !passwordsMatch && (
-                <span className="text-[10px] text-red-400 -mt-2 block">Las contraseñas no coinciden</span>
+                <span className="mt-1 block text-[11px] text-rose-400">
+                  Las contraseñas no coinciden
+                </span>
               )}
+            </StaggerItem>
 
+            <StaggerItem>
               <PasswordStrengthHints password={newPassword} />
+            </StaggerItem>
 
-              <button
+            <StaggerItem>
+              <motion.button
                 type="submit"
-                disabled={loading || !isPasswordValid || !passwordsMatch}
-                className="w-full rounded-xl bg-gold hover:bg-gold-light py-3 text-xs font-bold text-black transition-all shadow-lg shadow-gold/20 disabled:opacity-50"
+                disabled={!canSubmit}
+                whileHover={reduced || !canSubmit ? undefined : { scale: 1.015, y: -1 }}
+                whileTap={reduced || !canSubmit ? undefined : { scale: 0.985 }}
+                transition={SPATIAL_SPRING}
+                className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-teal-300 via-teal-400 to-emerald-400 py-3 text-xs font-semibold text-black shadow-[0_10px_30px_rgba(20,184,166,0.3)] disabled:opacity-45 disabled:shadow-none"
               >
-                {loading ? "Actualizando..." : "Restablecer Contraseña"}
-              </button>
-            </form>
-          )}
+                {loading ? "Actualizando..." : "Guardar contraseña"}
+              </motion.button>
+            </StaggerItem>
+          </form>
+        )}
 
-          <div className="text-center pt-2">
-            <Link href="/" className="text-xs text-zinc-400 hover:text-white transition-colors">
-              ← Volver al Inicio de Sesión
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+        <StaggerItem className="text-center">
+          <Link
+            href="/"
+            className="text-xs font-light text-white/45 transition-colors hover:text-white"
+          >
+            Volver al inicio
+          </Link>
+        </StaggerItem>
+      </StaggerGroup>
+    </AuthSpatialShell>
   );
 }
 
@@ -267,7 +280,7 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#07090e] text-xs text-zinc-400">
+        <div className="flex min-h-dvh items-center justify-center bg-black text-xs text-white/45">
           Cargando...
         </div>
       }

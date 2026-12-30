@@ -58,14 +58,14 @@ export default function DashboardStatsCharts({
   const [chartTab, setChartTab] = useState<"curve" | "daily">("curve");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  // Curva de rendimiento con ejes y grilla siempre visible
+  // Curva de rendimiento con ejes y grilla siempre visible (proporción widescreen)
   const curveGeo = useMemo(() => {
-    const W = 680;
-    const H = 210;
-    const padL = 44;
-    const padR = 18;
-    const padT = 18;
-    const padB = 28;
+    const W = 940;
+    const H = 260;
+    const padL = 48;
+    const padR = 22;
+    const padT = 20;
+    const padB = 30;
     const innerW = W - padL - padR;
     const innerH = H - padT - padB;
 
@@ -121,14 +121,14 @@ export default function DashboardStatsCharts({
     return { W, H, padL, padR, padT, padB, coords, linePath, areaPath, zeroY, yTicks, hasReal };
   }, [curve, closedCount]);
 
-  // Geometría del gráfico de barras últimos 7 días
+  // Geometría del gráfico de barras últimos 7 días (proporción widescreen)
   const barsGeo = useMemo(() => {
-    const W = 680;
-    const H = 210;
-    const padL = 44;
-    const padR = 18;
-    const padT = 18;
-    const padB = 28;
+    const W = 940;
+    const H = 260;
+    const padL = 48;
+    const padR = 22;
+    const padT = 20;
+    const padB = 30;
     const innerW = W - padL - padR;
     const innerH = H - padT - padB;
     const midY = padT + innerH / 2;
@@ -166,9 +166,13 @@ export default function DashboardStatsCharts({
       : curveGeo.coords[curveGeo.coords.length - 1];
 
   return (
-    <section className="grid grid-cols-1 gap-8 border-b border-white/[0.08] pb-8 lg:grid-cols-12">
-      {/* GRÁFICA PRINCIPAL DE ESTADÍSTICAS (8 columnas, sin contenedor pesado) */}
-      <div className="min-w-0 lg:col-span-8">
+    <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {/* GRÁFICA PRINCIPAL DE ESTADÍSTICAS (8-9 columnas widescreen) */}
+      <div className="relative min-w-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0a0a0a]/75 p-5 sm:p-6 backdrop-blur-2xl lg:col-span-8 xl:col-span-9">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-teal-400/50 to-transparent"
+        />
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -253,7 +257,7 @@ export default function DashboardStatsCharts({
           <div className="relative w-full">
             <svg
               viewBox={`0 0 ${curveGeo.W} ${curveGeo.H}`}
-              className="h-52 w-full select-none"
+              className="h-64 w-full select-none xl:h-[290px]"
               onMouseLeave={() => setHoverIdx(null)}
             >
               <defs>
@@ -379,7 +383,7 @@ export default function DashboardStatsCharts({
         ) : (
           /* GRÁFICO DE BARRAS GANANCIAS / PÉRDIDAS 7 DÍAS */
           <div className="relative w-full">
-            <svg viewBox={`0 0 ${barsGeo.W} ${barsGeo.H}`} className="h-52 w-full select-none">
+            <svg viewBox={`0 0 ${barsGeo.W} ${barsGeo.H}`} className="h-64 w-full select-none xl:h-[290px]">
               <line
                 x1={barsGeo.padL}
                 y1={barsGeo.midY}
@@ -457,20 +461,24 @@ export default function DashboardStatsCharts({
         )}
       </div>
 
-      {/* PANEL DERECHO: ANILLO RADIAL DE EFECTIVIDAD Y MÉTRICAS DE RENDIMIENTO (4 columnas, separado por línea fina) */}
-      <div className="flex min-w-0 flex-col justify-between border-t border-white/[0.08] pt-6 lg:col-span-4 lg:border-t-0 lg:border-l lg:border-white/[0.08] lg:pt-0 lg:pl-8">
+      {/* PANEL DERECHO: ANILLO RADIAL DE EFECTIVIDAD Y MÉTRICAS DE RENDIMIENTO */}
+      <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0a0a0a]/75 p-5 sm:p-6 backdrop-blur-2xl lg:col-span-4 xl:col-span-3">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"
+        />
         <div className="flex items-center justify-between">
           <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-zinc-200">
             Rendimiento
           </span>
-          <span className="font-mono text-[10px] text-zinc-500">
+          <span className="font-mono text-[11px] text-zinc-400">
             {wins}G · {losses}P
           </span>
         </div>
 
-        {/* Donut / Gauge SVG */}
-        <div className="my-3 flex items-center justify-center">
-          <div className="relative flex h-36 w-36 items-center justify-center">
+        {/* Donut / Gauge SVG ampliado */}
+        <div className="my-4 flex items-center justify-center">
+          <div className="relative flex h-44 w-44 items-center justify-center">
             <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
               {/* Anillo exterior decorativo tecnológico */}
               <circle

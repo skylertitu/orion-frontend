@@ -6,7 +6,7 @@ export default function OrionMark({ className = "h-24 w-24" }: { className?: str
       src="/orion-logo.png"
       alt="Orion"
       draggable={false}
-      className={`select-none object-contain mix-blend-screen ${className}`}
+      className={`select-none object-contain ${className}`}
     />
   );
 }

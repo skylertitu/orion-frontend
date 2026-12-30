@@ -2,7 +2,7 @@
 // Orion Frontend — Multi-Market Directory & Formatter
 // ============================================================
 
-export type MarketCategory = "crypto" | "forex" | "commodities" | "indices";
+export type MarketCategory = "crypto" | "forex" | "commodities" | "indices" | "synthetics";
 
 export interface OrionMarket {
   symbol: string;
@@ -37,6 +37,15 @@ export const INDEX_MARKETS: OrionMarket[] = [
   { symbol: "NAS100", name: "Nasdaq 100", category: "indices", base: "NAS100", quote: "USD", brokers: ["mt5"] },
   { symbol: "SPX500", name: "S&P 500", category: "indices", base: "SPX500", quote: "USD", brokers: ["mt5"] },
   { symbol: "GER40", name: "DAX 40 Alemania", category: "indices", base: "GER40", quote: "EUR", brokers: ["mt5"] },
+];
+
+export const SYNTHETIC_MARKETS: OrionMarket[] = [
+  { symbol: "BOOM1000", name: "Boom 1000 Index (Deriv)", category: "synthetics", base: "BOOM1000", quote: "USD", brokers: ["mt5"] },
+  { symbol: "BOOM500", name: "Boom 500 Index (Deriv)", category: "synthetics", base: "BOOM500", quote: "USD", brokers: ["mt5"] },
+  { symbol: "BOOM300", name: "Boom 300 Index (Deriv)", category: "synthetics", base: "BOOM300", quote: "USD", brokers: ["mt5"] },
+  { symbol: "CRASH1000", name: "Crash 1000 Index (Deriv)", category: "synthetics", base: "CRASH1000", quote: "USD", brokers: ["mt5"] },
+  { symbol: "CRASH500", name: "Crash 500 Index (Deriv)", category: "synthetics", base: "CRASH500", quote: "USD", brokers: ["mt5"] },
+  { symbol: "CRASH300", name: "Crash 300 Index (Deriv)", category: "synthetics", base: "CRASH300", quote: "USD", brokers: ["mt5"] },
 ];
 
 export const CRYPTO_MARKETS: OrionMarket[] = [
@@ -74,11 +83,12 @@ export const ALL_ORION_MARKETS: OrionMarket[] = [
   ...FOREX_MARKETS,
   ...COMMODITY_MARKETS,
   ...INDEX_MARKETS,
+  ...SYNTHETIC_MARKETS,
 ];
 
 export function getMarketsForBroker(broker: string): OrionMarket[] {
   if (broker === "mt5") {
-    return [...FOREX_MARKETS, ...COMMODITY_MARKETS, ...INDEX_MARKETS];
+    return [...FOREX_MARKETS, ...COMMODITY_MARKETS, ...INDEX_MARKETS, ...SYNTHETIC_MARKETS];
   }
   return CRYPTO_MARKETS;
 }
@@ -95,7 +105,7 @@ export function formatMarketPair(symbol: string): string {
   const found = ALL_ORION_MARKETS.find((m) => m.symbol === s);
   if (found) {
     if (found.category === "crypto") return found.base;
-    if (found.category === "indices") return found.base;
+    if (found.category === "indices" || found.category === "synthetics") return found.base;
     if (found.category === "commodities") {
       if (found.base === "XAU") return "Oro";
       if (found.base === "XAG") return "Plata";

@@ -312,6 +312,17 @@ export default function LiveChart({
     [paintIndicators]
   );
 
+  const pruneCandlesCache = useCallback(() => {
+    const MAX_BARS = 2500;
+    const map = candlesRef.current;
+    if (map.size <= MAX_BARS) return;
+    const keys = [...map.keys()].sort((a, b) => a - b);
+    const removeCount = map.size - MAX_BARS;
+    for (let i = 0; i < removeCount; i++) {
+      map.delete(keys[i]);
+    }
+  }, []);
+
   const ingestKlines = useCallback(
     (raw: number[][], fit: boolean) => {
       const parsed = parseKlines(raw);
@@ -325,9 +336,10 @@ export default function LiveChart({
           volume: k.volume ?? 0,
         });
       }
+      pruneCandlesCache();
       return paintChart(fit);
     },
-    [paintChart]
+    [paintChart, pruneCandlesCache]
   );
 
   const refreshLatest = useCallback(async () => {
@@ -345,12 +357,13 @@ export default function LiveChart({
           volume: k.volume ?? 0,
         });
       }
+      pruneCandlesCache();
       paintChart(false);
       setLive(true);
     } catch {
       setLive(false);
     }
-  }, [symbol, interval, paintChart]);
+  }, [symbol, interval, paintChart, pruneCandlesCache]);
 
   useEffect(() => {
     if (!containerRef.current) return;

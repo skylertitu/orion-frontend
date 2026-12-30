@@ -1,45 +1,50 @@
 "use client";
 
+import { motion } from "framer-motion";
 import { getPasswordRules, passwordStrength } from "@/lib/passwordPolicy";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
+import { SPATIAL_EASE } from "@/components/MotionPrimitives";
 
 export default function PasswordStrengthHints({ password }: { password: string }) {
   const rules = getPasswordRules(password);
   const strength = passwordStrength(password);
 
+  const items = [
+    { ok: rules.minLength, label: "8+ caracteres" },
+    { ok: rules.hasUpperLower, label: "Mayús. y minús." },
+    { ok: rules.hasNumber, label: "Número" },
+    { ok: rules.hasSymbol, label: "Símbolo" },
+  ];
+
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 pt-0.5">
       {password.length > 0 && (
-        <div className="space-y-1">
-          <div className="flex justify-between text-[10px] font-medium text-zinc-400">
-            <span>Fuerza de la contraseña:</span>
-            <span className="font-bold text-white">{strength.label}</span>
-          </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-            <div
-              className={`h-full rounded-full ${strength.color} transition-all duration-300`}
-              style={{ width: `${(strength.passed / 4) * 100}%` }}
-            />
-          </div>
+        <div className="h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
+          <motion.div
+            initial={false}
+            animate={{ width: `${(strength.passed / 4) * 100}%` }}
+            transition={{ duration: 0.3, ease: SPATIAL_EASE }}
+            className={`h-full rounded-full ${strength.color}`}
+          />
         </div>
       )}
-      <div className="rounded-xl border border-zinc-800 bg-[#111726]/60 p-2.5 space-y-1 text-[11px]">
-        <div className={`flex items-center gap-2 ${rules.minLength ? "text-gold font-bold" : "text-zinc-500"}`}>
-          {rules.minLength ? <ModuleGlyph id="check" className="h-3 w-3 text-gold shrink-0" /> : <span className="h-3 w-3 flex items-center justify-center">•</span>}
-          <span>Mínimo 8 caracteres</span>
-        </div>
-        <div className={`flex items-center gap-2 ${rules.hasUpperLower ? "text-gold font-bold" : "text-zinc-500"}`}>
-          {rules.hasUpperLower ? <ModuleGlyph id="check" className="h-3 w-3 text-gold shrink-0" /> : <span className="h-3 w-3 flex items-center justify-center">•</span>}
-          <span>Mayúsculas y minúsculas (a-Z)</span>
-        </div>
-        <div className={`flex items-center gap-2 ${rules.hasNumber ? "text-gold font-bold" : "text-zinc-500"}`}>
-          {rules.hasNumber ? <ModuleGlyph id="check" className="h-3 w-3 text-gold shrink-0" /> : <span className="h-3 w-3 flex items-center justify-center">•</span>}
-          <span>Al menos un número (0-9)</span>
-        </div>
-        <div className={`flex items-center gap-2 ${rules.hasSymbol ? "text-gold font-bold" : "text-zinc-500"}`}>
-          {rules.hasSymbol ? <ModuleGlyph id="check" className="h-3 w-3 text-gold shrink-0" /> : <span className="h-3 w-3 flex items-center justify-center">•</span>}
-          <span>Al menos un símbolo (!@#$%^&*)</span>
-        </div>
+
+      <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[11px]">
+        {items.map((item) => (
+          <span
+            key={item.label}
+            className={`inline-flex items-center gap-1.5 transition-colors duration-200 ${
+              item.ok ? "text-teal-300" : "font-light text-white/35"
+            }`}
+          >
+            {item.ok ? (
+              <ModuleGlyph id="check" className="h-3 w-3 text-teal-300" />
+            ) : (
+              <span className="h-1 w-1 rounded-full bg-white/30" />
+            )}
+            <span>{item.label}</span>
+          </span>
+        ))}
       </div>
     </div>
   );

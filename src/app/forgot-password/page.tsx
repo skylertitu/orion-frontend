@@ -2,12 +2,17 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
-import StarfieldBackground from "@/components/StarfieldBackground";
-import OrionMark from "@/components/OrionMark";
+import AuthSpatialShell from "@/components/AuthSpatialShell";
+import { StaggerGroup, StaggerItem, SPATIAL_SPRING } from "@/components/MotionPrimitives";
+
+const INPUT_CLASS =
+  "w-full rounded-xl border border-white/[0.1] bg-white/[0.03] px-3.5 py-2.5 text-[13px] font-light text-white placeholder-white/25 backdrop-blur-md outline-none transition-all duration-200 hover:border-white/20 focus:border-teal-400/65 focus:bg-white/[0.06] focus:shadow-[0_0_0_3px_rgba(20,184,166,0.12)]";
 
 export default function ForgotPasswordPage() {
+  const reduced = useReducedMotion();
   const [email, setEmail] = useState("");
   const [resetUrl, setResetUrl] = useState<string | null>(null);
   const [googleAccount, setGoogleAccount] = useState(false);
@@ -22,7 +27,7 @@ export default function ForgotPasswordPage() {
     const res = await api.auth.forgotPassword(email.trim());
 
     if (res.success) {
-      toast.success("Pide un enlace nuevo aquí y ábrelo en Orion. No uses la página blanca de Firebase.");
+      toast.success("Enlace generado. Ábrelo directamente desde aquí.");
       setGoogleAccount(Boolean(res.data?.googleAccount));
       if (res.data?.resetUrl) {
         setResetUrl(res.data.resetUrl);
@@ -37,70 +42,69 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-black px-5 py-10 text-white font-sans">
-      <StarfieldBackground />
-      <div className="relative z-10 flex w-full max-w-[360px] flex-col items-center gap-7">
-        <Link href="/" className="flex flex-col items-center gap-2 text-center">
-          <OrionMark className="h-24 w-24 drop-shadow-[0_0_18px_rgba(20,184,166,0.28)]" />
-          <span className="text-xl font-black tracking-[0.28em] text-gold">ORION</span>
-        </Link>
+    <AuthSpatialShell
+      mode="recovery"
+      heading="Recuperar contraseña"
+      maxWidthClass="max-w-[340px]"
+    >
+      <StaggerGroup className="space-y-4">
+        {(resetUrl || googleAccount) && (
+          <StaggerItem className="space-y-2.5 rounded-xl border border-teal-400/25 bg-teal-500/[0.06] p-3 text-xs text-white/80">
+            {googleAccount && (
+              <p className="font-light">
+                Esta cuenta también puede entrar con <strong className="font-medium text-white">Google</strong>.
+              </p>
+            )}
+            {resetUrl && (
+              <Link
+                href={resetUrl}
+                className="inline-flex rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-black hover:bg-neutral-200"
+              >
+                Restablecer contraseña
+              </Link>
+            )}
+          </StaggerItem>
+        )}
 
-        <div className="w-full space-y-5">
-          <div>
-            <h1 className="text-xl font-bold text-white tracking-tight">Recuperar Contraseña</h1>
-            <p className="text-xs text-zinc-400 mt-1">
-              El correo de Gmail abre Firebase, no Orion. Gmail suele invalidar ese enlace al
-              escanearlo. Usa el botón de esta pantalla.
-            </p>
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <StaggerItem>
+            <label className="mb-1.5 block text-[11px] font-light text-white/50">
+              Correo
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="tu@email.com"
+              autoComplete="email"
+              className={INPUT_CLASS}
+            />
+          </StaggerItem>
 
-          {(resetUrl || googleAccount) && (
-            <div className="rounded-xl border border-white/12 bg-white/[0.04] backdrop-blur-md p-3.5 text-xs text-zinc-300 space-y-2">
-              {googleAccount && (
-                <p>
-                  Esta cuenta también puede entrar con <strong>Continuar con Google</strong>.
-                </p>
-              )}
-              {resetUrl && (
-                <Link
-                  href={resetUrl}
-                  className="inline-block rounded-lg bg-gold px-3 py-1.5 text-xs font-bold text-black hover:bg-gold-light"
-                >
-                  Restablecer contraseña en Orion →
-                </Link>
-              )}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="mb-1.5 block text-xs text-zinc-400 font-medium">Correo electrónico</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="tu@email.com"
-                className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 text-xs text-white placeholder-zinc-500 backdrop-blur-md outline-none focus:border-gold focus:bg-white/[0.07] transition-all"
-              />
-            </div>
-
-            <button
+          <StaggerItem>
+            <motion.button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-gold hover:bg-gold-light py-3 text-xs font-bold text-black transition-all shadow-lg shadow-gold/20 disabled:opacity-50"
+              whileHover={reduced || loading ? undefined : { scale: 1.015, y: -1 }}
+              whileTap={reduced || loading ? undefined : { scale: 0.985 }}
+              transition={SPATIAL_SPRING}
+              className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-teal-300 via-teal-400 to-emerald-400 py-3 text-xs font-semibold text-black shadow-[0_10px_30px_rgba(20,184,166,0.3)] disabled:opacity-50"
             >
-              {loading ? "Generando enlace..." : "Generar enlace de Orion"}
-            </button>
-          </form>
+              {loading ? "Generando..." : "Generar enlace"}
+            </motion.button>
+          </StaggerItem>
+        </form>
 
-          <div className="text-center pt-2">
-            <Link href="/" className="text-xs text-zinc-400 hover:text-white transition-colors">
-              ← Volver al Inicio de Sesión
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+        <StaggerItem className="text-center">
+          <Link
+            href="/"
+            className="text-xs font-light text-white/45 transition-colors hover:text-white"
+          >
+            Volver al inicio
+          </Link>
+        </StaggerItem>
+      </StaggerGroup>
+    </AuthSpatialShell>
   );
 }

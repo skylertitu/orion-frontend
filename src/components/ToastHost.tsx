@@ -2,78 +2,70 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { dismissToast, subscribeToasts, type ToastItem, type ToastTone } from "@/lib/toast";
 import { loadUiPrefs } from "@/lib/uiPrefs";
+import { SPATIAL_SPRING } from "@/components/MotionPrimitives";
 
 const TONE: Record<
   ToastTone,
   {
-    title: string;
-    iconColor: string;
-    iconGlow: string;
+    badge: string;
+    dot: string;
     border: string;
-    topLine: string;
     bar: string;
   }
 > = {
   error: {
-    title: "text-red-400",
-    iconColor: "text-red-400",
-    iconGlow: "bg-red-500/15 ring-1 ring-red-500/30 shadow-[0_0_12px_rgba(239,68,68,0.28)]",
-    border: "border-red-500/20",
-    topLine: "via-red-500/70",
-    bar: "bg-red-500/70",
+    badge: "text-red-400",
+    dot: "bg-red-400 shadow-[0_0_10px_rgba(248,113,113,0.75)]",
+    border: "border-red-500/25",
+    bar: "bg-red-400/70",
   },
   success: {
-    title: "text-gold-light",
-    iconColor: "text-gold-light",
-    iconGlow: "bg-gold/15 ring-1 ring-gold/35 shadow-[0_0_12px_rgba(20,184,166,0.35)]",
-    border: "border-gold/25",
-    topLine: "via-gold/75",
-    bar: "bg-gold/75",
+    badge: "text-emerald-400",
+    dot: "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.75)]",
+    border: "border-emerald-500/25",
+    bar: "bg-emerald-400/75",
   },
   warning: {
-    title: "text-amber-300",
-    iconColor: "text-amber-300",
-    iconGlow: "bg-amber-400/15 ring-1 ring-amber-400/30 shadow-[0_0_12px_rgba(251,191,36,0.25)]",
-    border: "border-amber-400/20",
-    topLine: "via-amber-400/70",
-    bar: "bg-amber-400/70",
+    badge: "text-amber-300",
+    dot: "bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.7)]",
+    border: "border-amber-400/25",
+    bar: "bg-amber-400/75",
   },
   info: {
-    title: "text-gold",
-    iconColor: "text-gold",
-    iconGlow: "bg-gold/12 ring-1 ring-gold/30 shadow-[0_0_12px_rgba(20,184,166,0.3)]",
-    border: "border-gold/20",
-    topLine: "via-gold/65",
-    bar: "bg-gold/65",
+    badge: "text-gold",
+    dot: "bg-gold shadow-[0_0_10px_rgba(20,184,166,0.7)]",
+    border: "border-gold/25",
+    bar: "bg-gold/75",
   },
 };
 
 function ToastToneIcon({ tone }: { tone: ToastTone }) {
   if (tone === "success") {
     return (
-      <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+      <svg className="h-3.5 w-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
       </svg>
     );
   }
   if (tone === "error") {
     return (
-      <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.3}>
+      <svg className="h-3.5 w-3.5 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
       </svg>
     );
   }
   if (tone === "warning") {
     return (
-      <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}>
+      <svg className="h-3.5 w-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
       </svg>
     );
   }
   return (
-    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}>
+    <svg className="h-3.5 w-3.5 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
   );
@@ -103,57 +95,31 @@ function playToastBeep(tone: ToastTone) {
   }
 }
 
-const EXIT_DURATION_MS = 200;
-
 export default function ToastHost() {
   const [mounted, setMounted] = useState(false);
   const [alerts, setAlerts] = useState<ToastItem[]>([]);
-  const [closingIds, setClosingIds] = useState<Record<string, boolean>>({});
+  const reduced = useReducedMotion();
 
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
-    const exitTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-    const startExit = (id: string) => {
+    const removeAlert = (id: string) => {
       const t = timers.get(id);
       if (t) clearTimeout(t);
       timers.delete(id);
-
-      if (exitTimers.has(id)) return;
-      setClosingIds((prev) => ({ ...prev, [id]: true }));
-
-      const et = setTimeout(() => {
-        exitTimers.delete(id);
-        setAlerts((prev) => prev.filter((a) => a.id !== id));
-        setClosingIds((prev) => {
-          const next = { ...prev };
-          delete next[id];
-          return next;
-        });
-      }, EXIT_DURATION_MS);
-
-      exitTimers.set(id, et);
+      setAlerts((prev) => prev.filter((a) => a.id !== id));
     };
 
     const unsub = subscribeToasts(
       (item) => {
         playToastBeep(item.tone);
-        const existingExit = exitTimers.get(item.id);
-        if (existingExit) {
-          clearTimeout(existingExit);
-          exitTimers.delete(item.id);
-        }
-        setClosingIds((prev) => {
-          if (!prev[item.id]) return prev;
-          const next = { ...prev };
-          delete next[item.id];
-          return next;
-        });
         setAlerts((prev) => {
-          const without = prev.filter((a) => a.id !== item.id);
-          return [...without, item].slice(-4);
+          const without = prev.filter(
+            (a) => a.id !== item.id && !(a.title === item.title && a.message === item.message)
+          );
+          return [...without, item].slice(-2);
         });
         const existing = timers.get(item.id);
         if (existing) clearTimeout(existing);
@@ -163,80 +129,87 @@ export default function ToastHost() {
         );
       },
       (id) => {
-        startExit(id);
+        removeAlert(id);
       }
     );
 
     return () => {
       unsub();
       timers.forEach((t) => clearTimeout(t));
-      exitTimers.forEach((t) => clearTimeout(t));
     };
   }, []);
 
-  if (!mounted || alerts.length === 0) return null;
+  if (!mounted) return null;
 
   return createPortal(
-    <div className="pointer-events-none fixed right-4 top-12 z-[120] flex w-[min(calc(100%-2rem),310px)] flex-col gap-2">
-      {alerts.map((alert) => {
-        const tone = TONE[alert.tone];
-        const isClosing = Boolean(closingIds[alert.id]);
-        const durationMs = ttl(alert.tone);
-        return (
-          <div
-            key={alert.id}
-            className={`group pointer-events-auto relative overflow-hidden rounded-xl border ${tone.border} bg-[#06080d]/92 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.82)] backdrop-blur-2xl ${
-              isClosing ? "animate-orion-toast-out" : "animate-orion-toast-in"
-            }`}
-            role="status"
-          >
-            {/* Línea láser superior */}
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent ${tone.topLine} to-transparent`}
-            />
+    <div className="pointer-events-none fixed left-1/2 top-4 z-[120] flex w-[min(calc(100%-2rem),420px)] -translate-x-1/2 flex-col items-center gap-2">
+      <AnimatePresence mode="popLayout">
+        {alerts.map((alert) => {
+          const tone = TONE[alert.tone];
+          const durationMs = ttl(alert.tone);
+          return (
+            <motion.div
+              key={alert.id}
+              layout
+              initial={
+                reduced
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: -14, scale: 0.96, filter: "blur(6px)" }
+              }
+              animate={
+                reduced
+                  ? { opacity: 1 }
+                  : { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }
+              }
+              exit={
+                reduced
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: -10, scale: 0.96, filter: "blur(4px)" }
+              }
+              transition={reduced ? { duration: 0.14 } : SPATIAL_SPRING}
+              className={`pointer-events-auto relative w-full overflow-hidden rounded-2xl border ${tone.border} bg-[#090a0f]/92 px-3.5 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.85)] backdrop-blur-2xl`}
+              role="status"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                  <ToastToneIcon tone={alert.tone} />
+                </span>
 
-            <div className="flex items-center gap-2.5">
-              <span
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${tone.iconGlow} ${tone.iconColor}`}
-              >
-                <ToastToneIcon tone={alert.tone} />
-              </span>
-
-              <div className="min-w-0 flex-1">
-                <div
-                  className={`font-mono text-[9.5px] font-bold uppercase tracking-[0.18em] ${tone.title}`}
-                >
-                  {alert.title}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`} />
+                    <span
+                      className={`font-mono text-[9px] font-bold uppercase tracking-[0.16em] ${tone.badge}`}
+                    >
+                      {alert.title}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs font-normal leading-snug text-zinc-100">
+                    {alert.message}
+                  </p>
                 </div>
-                <p className="mt-0.5 text-[11.5px] leading-snug text-zinc-200">
-                  {alert.message}
-                </p>
+
+                <button
+                  type="button"
+                  onClick={() => dismissToast(alert.id)}
+                  className="shrink-0 rounded-md p-1 text-zinc-500 transition hover:bg-white/[0.08] hover:text-white"
+                  aria-label="Cerrar notificación"
+                >
+                  <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => dismissToast(alert.id)}
-                className="shrink-0 rounded-md p-1 text-zinc-500 transition hover:bg-white/[0.06] hover:text-white"
-                aria-label="Cerrar notificación"
-              >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            {/* Barra de tiempo restante */}
-            {!isClosing && (
               <span
                 aria-hidden="true"
                 style={{ animationDuration: `${durationMs}ms` }}
-                className={`animate-orion-toast-progress pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] ${tone.bar}`}
+                className={`animate-orion-toast-progress pointer-events-none absolute inset-x-0 bottom-0 h-px ${tone.bar}`}
               />
-            )}
-          </div>
-        );
-      })}
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
     </div>,
     document.body
   );

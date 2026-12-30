@@ -68,14 +68,10 @@ export default function EstrategiasPage() {
   }
 
   async function handleBacktest(payload: BuiltBotPayload): Promise<void> {
-    if (payload.broker === "mt5") {
-      toast.error("Backtest histórico disponible actualmente para Binance y Bybit.");
-      return;
-    }
     setBacktesting(true);
     setBacktest(null);
     const res = await api.strategies.backtest({
-      broker: payload.broker === "bybit" ? "bybit" : "binance",
+      broker: payload.broker === "mt5" ? "mt5" : payload.broker === "bybit" ? "bybit" : "binance",
       symbol: payload.symbol,
       interval: payload.interval,
       limit: 300,
@@ -95,8 +91,32 @@ export default function EstrategiasPage() {
   async function handleToggle(item: StrategyRecord) {
     const res = await api.strategies.toggle(item.id);
     if (res.success && res.data) {
-      setItems((prev) => prev.map((s) => (s.id === item.id ? (res.data as StrategyRecord) : s)));
-      toast.success(res.data.isActive ? "Activa en Bot 24/7" : "Estrategia pausada");
+      const updated = res.data as StrategyRecord;
+      setItems((prev) => prev.map((s) => (s.id === item.id ? updated : s)));
+      const cfg = (item.config || {}) as unknown as Record<string, unknown>;
+      const brokerId = String(cfg.broker || "mt5").toLowerCase();
+      const brokerLabel =
+        brokerId === "mt5" ? "MetaTrader 5" : brokerId === "bybit" ? "Bybit" : "Binance";
+      const symbol = String(cfg.symbol || "").toUpperCase();
+      const hasBrokerConnected = accounts.some(
+        (a) => a.brokerId.toLowerCase() === brokerId && a.status === "connected"
+      );
+
+      if (updated.isActive) {
+        if (!hasBrokerConnected) {
+          toast.warning(
+            `“${item.name}” encendida, pero falta conectar ${brokerLabel} en Conexiones para operar.`,
+            "En espera de broker"
+          );
+        } else {
+          toast.success(
+            `“${item.name}” activa en ${brokerLabel}${symbol ? ` (${symbol})` : ""}.`,
+            "Bot 24/7 activo"
+          );
+        }
+      } else {
+        toast.info(`“${item.name}” pausada.`, "Bot en pausa");
+      }
     } else {
       toast.error(res.error || "No se pudo cambiar el estado");
     }

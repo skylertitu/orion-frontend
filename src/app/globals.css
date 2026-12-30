@@ -6,21 +6,50 @@
   --color-gold: #14b8a6;
   --color-gold-light: #2dd4bf;
   --color-gold-dark: #0d9488;
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-outfit);
   --font-mono: var(--font-geist-mono);
 }
 
 :root {
-  --background: #07070a;
+  --background: #000000;
+  --surface-1: #0a0a0a;
+  --surface-2: #0d0f16;
+  --glass-bg: rgba(255, 255, 255, 0.04);
+  --glass-border: rgba(255, 255, 255, 0.1);
   --foreground: #f4f4f5;
   color-scheme: dark;
 }
 
 body {
-  background: #07070a;
+  background: #000000;
   color: #f4f4f5;
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
+}
+
+/* Superficies Spatial Dark Glass (OLED-first) */
+.orion-surface {
+  background: rgba(10, 10, 10, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px);
+}
+
+.orion-glass {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(28px);
+}
+
+.orion-hairline {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(20, 184, 166, 0.5) 50%,
+    transparent 100%
+  );
 }
 
 input:-webkit-autofill,
@@ -30,7 +59,7 @@ textarea:-webkit-autofill,
 select:-webkit-autofill {
   -webkit-text-fill-color: #f4f4f5;
   caret-color: #f4f4f5;
-  box-shadow: 0 0 0 1000px #111726 inset;
+  box-shadow: 0 0 0 1000px #0a0c12 inset;
   transition: background-color 99999s ease-out;
 }
 
@@ -82,6 +111,18 @@ button:not(:disabled) {
   }
 }
 
+@keyframes orion-ambient-drift {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0, 6px, 0) scale(1.03);
+  }
+}
+
 .animate-orion-toast-in {
   animation: orion-toast-in 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -93,6 +134,19 @@ button:not(:disabled) {
 .animate-orion-toast-progress {
   transform-origin: left center;
   animation: orion-toast-progress linear forwards;
+}
+
+.animate-orion-ambient {
+  animation: orion-ambient-drift 10s ease-in-out infinite;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Scrollbars oscuros y transparentes en toda la app (sin barras blancas de Windows) */
@@ -111,24 +165,16 @@ button:not(:disabled) {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.28);
 }
 
-*::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-/* Ocultar visualmente la barra de desplazamiento manteniendo el scroll activo */
-.scrollbar-none {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.scrollbar-none::-webkit-scrollbar {
-  display: none;
+@media (prefers-reduced-motion: reduce) {
+  .animate-orion-ambient {
+    animation: none;
+  }
 }

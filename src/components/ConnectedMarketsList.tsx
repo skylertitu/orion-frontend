@@ -26,6 +26,7 @@ const CATEGORY_LABELS: Record<MarketCategory, string> = {
   forex: "Forex",
   commodities: "Metales",
   indices: "Índices",
+  synthetics: "Sintéticos",
 };
 
 interface ResolvedMarket {

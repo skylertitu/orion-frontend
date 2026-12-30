@@ -93,7 +93,79 @@ export interface BrokerConnectionTestResult {
   account: BrokerAccountPublic;
 }
 
-export type StrategyType = "indicator_combination" | "spread_zscore" | "lucy";
+export type StrategyType = "indicator_combination" | "spread_zscore" | "lucy" | "jc_academy" | "thought_tree";
+
+export interface SubStrategyRef {
+  strategyId: number;
+  name?: string;
+  role?: "entry" | "confirm" | "exit";
+}
+
+export type JcPresetId =
+  | "doble_engano"
+  | "el_mananero"
+  | "el_despertar"
+  | "chocolate_caliente"
+  | "el_refuerzo"
+  | "las_09"
+  | "us100_sweep_fvg"
+  | "patron_n"
+  | "bloque_ordenes";
+
+export interface JcStrategyParams {
+  pipSize?: number;
+  slPips?: number;
+  slMinPips?: number;
+  tpMinPips?: number;
+  entryBandPips?: number;
+  dailyQuota?: number;
+  maxConsecutiveLosses?: number;
+  cooldownAfterSlMin?: number;
+  h1Filter?: boolean;
+  unifiedUs30Floor?: boolean;
+  doubleSizeOnConfluence?: boolean;
+  spikeMultiplier?: number;
+  spikeBodyRatio?: number;
+  syntheticDirection?: "auto" | "buy" | "sell";
+  ignoreSchedule?: boolean;
+}
+
+export interface JcStrategyPreset {
+  id: JcPresetId;
+  tag: string;
+  name: string;
+  shortName: string;
+  category: "oro" | "indices_us" | "sinteticos";
+  categoryLabel: string;
+  defaultBroker: "mt5" | "binance" | "bybit";
+  defaultSymbol: string;
+  compatibleSymbols: string[];
+  interval: "1m" | "5m" | "15m";
+  defaultQuantity: number;
+  scheduleLabel: string;
+  exitSummary: string;
+  description: string;
+  auditFixes: string[];
+  defaultParams: Required<
+    Pick<
+      JcStrategyParams,
+      | "pipSize"
+      | "slPips"
+      | "slMinPips"
+      | "tpMinPips"
+      | "entryBandPips"
+      | "dailyQuota"
+      | "maxConsecutiveLosses"
+      | "cooldownAfterSlMin"
+      | "h1Filter"
+      | "unifiedUs30Floor"
+      | "doubleSizeOnConfluence"
+      | "spikeMultiplier"
+      | "spikeBodyRatio"
+      | "syntheticDirection"
+    >
+  >;
+}
 
 export interface StrategyConfig {
   type: StrategyType;
@@ -112,12 +184,16 @@ export interface StrategyConfig {
   lookback?: number;
   zscore_entry?: number;
   zscore_exit?: number;
+  jcPreset?: JcPresetId;
+  jcParams?: JcStrategyParams;
+  subStrategies?: SubStrategyRef[];
 }
 
 export interface BacktestTrade {
   side: "buy" | "sell";
   entryTime: number;
   exitTime: number;
+  durationMin?: number;
   entryPrice: number;
   exitPrice: number;
   pnlPct: number;
@@ -131,9 +207,12 @@ export interface BacktestResult {
   candles: number;
   trades: BacktestTrade[];
   winRate: number;
+  profitFactor?: number;
+  avgDurationMin?: number;
+  bestHour?: string | null;
   totalPnlPct: number;
   maxDrawdownPct: number;
-  via: "ccxt" | "binance_public";
+  via: "ccxt" | "binance_public" | "mt5_native";
 }
 
 export interface StrategyRecord {

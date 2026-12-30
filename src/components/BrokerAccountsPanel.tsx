@@ -2,7 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { api, BrokerAccountPublic, type BrokerStatus, type StrategyRecord } from "@/lib/api";
+import {
+  api,
+  BrokerAccountPublic,
+  type BrokerStatus,
+  type IntegrationPublicView,
+  type StrategyRecord,
+} from "@/lib/api";
 import { fetchMarketStatus, type PairMarketStatus } from "@/lib/binance";
 import { COMMODITY_MARKETS, CRYPTO_MARKETS, FOREX_MARKETS, INDEX_MARKETS } from "@/lib/markets";
 import { getUser } from "@/lib/auth";
@@ -11,8 +17,9 @@ import { confirmAction } from "@/lib/confirm";
 import FloatingModal from "@/components/FloatingModal";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
 import ConnectedMarketsList from "@/components/ConnectedMarketsList";
+import SignalChannelsPanel from "@/components/SignalChannelsPanel";
 
-type ConnectionsTab = "markets" | "brokers" | "bot";
+type ConnectionsTab = "markets" | "brokers" | "channels" | "bot";
 
 // Definición enriquecida de servicios de trading soportados
 interface ServiceConfig {
@@ -176,6 +183,8 @@ export default function BrokerAccountsPanel() {
   const [marketStatuses, setMarketStatuses] = useState<PairMarketStatus[]>([]);
   const [loadingMarketStatuses, setLoadingMarketStatuses] = useState(true);
   const [strategies, setStrategies] = useState<StrategyRecord[]>([]);
+  const [integrations, setIntegrations] = useState<IntegrationPublicView[]>([]);
+  const [openChannelId, setOpenChannelId] = useState<string | null>(null);
 
   // Selector de plataforma cuando se hace clic en "+ Nueva Conexión"
   const [showPlatformPicker, setShowPlatformPicker] = useState(false);
@@ -208,10 +217,11 @@ export default function BrokerAccountsPanel() {
       return;
     }
     setLoading(true);
-    const [accountsRes, brokersRes, strategiesRes] = await Promise.all([
+    const [accountsRes, brokersRes, strategiesRes, integrationsRes] = await Promise.all([
       api.brokerAccounts.list(),
       api.engine.brokers(),
       api.strategies.list().catch(() => ({ success: false, data: [] as StrategyRecord[] })),
+      api.integrations.list().catch(() => ({ success: false, data: [] as IntegrationPublicView[] })),
     ]);
     if (accountsRes.success && accountsRes.data) {
       setAccounts(accountsRes.data);
@@ -229,6 +239,9 @@ export default function BrokerAccountsPanel() {
     }
     if (strategiesRes.success && Array.isArray(strategiesRes.data)) {
       setStrategies(strategiesRes.data);
+    }
+    if (integrationsRes.success && Array.isArray(integrationsRes.data)) {
+      setIntegrations(integrationsRes.data);
     }
     setLoading(false);
   }, []);
@@ -548,9 +561,14 @@ export default function BrokerAccountsPanel() {
     [strategies, accounts]
   );
 
+  const connectedChannelsCount = useMemo(
+    () => integrations.filter((i) => i.status.ready).length,
+    [integrations]
+  );
+
   return (
     <div className="space-y-6">
-      {/* Buscador + Solo 3 filtros */}
+      {/* Buscador + Filtros */}
       <div className="space-y-3 border-b border-white/10 pb-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 max-w-md">
@@ -567,7 +585,7 @@ export default function BrokerAccountsPanel() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar mercado, broker o estrategia..."
+              placeholder="Buscar mercado, broker, canal o estrategia..."
               className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-2 pl-9 pr-8 text-xs text-white placeholder:text-zinc-500 outline-none transition focus:border-gold/50 focus:bg-white/[0.05]"
             />
             {searchQuery && (
@@ -593,12 +611,13 @@ export default function BrokerAccountsPanel() {
           </button>
         </div>
 
-        {/* SOLO 3 PESTAÑAS */}
+        {/* PESTAÑAS */}
         <div className="flex flex-wrap items-center gap-6 border-t border-white/[0.06] pt-3">
           {(
             [
               { id: "markets", label: "Mercados activos", count: totalConnectedMarketsCount },
               { id: "brokers", label: "Brokers", count: connectedServicesCount },
+              { id: "channels", label: "Canales y Comunidades", count: connectedChannelsCount },
               { id: "bot", label: "Activas con el bot", count: botActiveCount },
             ] as Array<{ id: ConnectionsTab; label: string; count: number }>
           ).map((tab) => {
@@ -661,14 +680,23 @@ export default function BrokerAccountsPanel() {
                   return (
                     <div
                       key={srv.id}
-                      className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
+                      className={`group relative flex flex-col justify-between overflow-hidden rounded-[22px] border p-5 backdrop-blur-2xl transition-all duration-200 hover:-translate-y-0.5 ${
                         isConnected
-                          ? "border-emerald-500/30 bg-white/[0.03]"
+                          ? "border-emerald-500/30 bg-[#0a0a0a]/90 shadow-[0_12px_36px_rgba(0,0,0,0.65)] hover:bg-[#0d0d0d]"
                           : isPendingOrError
-                            ? "border-amber-500/30 bg-amber-500/[0.02]"
-                            : "border-white/[0.08] bg-white/[0.015] hover:border-white/15"
+                            ? "border-amber-500/30 bg-[#0a0a0a]/90 hover:bg-[#0d0d0d]"
+                            : "border-white/[0.08] bg-[#0a0a0a]/80 hover:border-white/15 hover:bg-[#0d0d0d]"
                       }`}
                     >
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-8 top-0 h-px opacity-75 transition-opacity group-hover:opacity-100"
+                        style={{
+                          background: `linear-gradient(90deg, transparent, ${
+                            isConnected ? "#10b98188" : `${srv.accentColor}66`
+                          }, transparent)`,
+                        }}
+                      />
                       <div>
                         <div className="mb-3.5 flex items-center justify-between gap-2">
                           <div
@@ -763,6 +791,18 @@ export default function BrokerAccountsPanel() {
               </div>
             )}
           </section>
+
+          {/* Canales de señales y comunidades (Discord, WhatsApp, X, Telegram...) */}
+          <SignalChannelsPanel
+            integrations={integrations}
+            loading={loading}
+            searchQuery={searchQuery}
+            onRefresh={load}
+            compactHeader
+            showUpcoming
+            externalProviderId={openChannelId}
+            onExternalProviderHandled={() => setOpenChannelId(null)}
+          />
 
           {filteredFutureServices.length > 0 && (
             <section className="space-y-2">
@@ -878,6 +918,19 @@ export default function BrokerAccountsPanel() {
             </section>
           ) : null}
         </div>
+      )}
+
+      {/* 2B. CANALES Y COMUNIDADES (SEÑALES Y ALERTAS) */}
+      {activeTab === "channels" && (
+        <SignalChannelsPanel
+          integrations={integrations}
+          loading={loading}
+          searchQuery={searchQuery}
+          onRefresh={load}
+          showUpcoming
+          externalProviderId={openChannelId}
+          onExternalProviderHandled={() => setOpenChannelId(null)}
+        />
       )}
 
       {/* 3. ACTIVAS CON EL BOT */}
@@ -1100,32 +1153,99 @@ export default function BrokerAccountsPanel() {
       <FloatingModal
         open={showPlatformPicker}
         onClose={() => setShowPlatformPicker(false)}
-        title="Selecciona la Plataforma a Conectar"
-        subtitle="Elige el exchange o broker que deseas vincular a Orion"
+        title="Nueva conexión"
+        subtitle="Elige un broker de ejecución o un canal para recibir señales y alertas"
       >
-        <div className="space-y-3">
-          {SERVICES.filter((s) => s.id !== "tradingview").map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => handleSelectPlatformToConnect(s.id)}
-              className="w-full flex items-center justify-between p-4 rounded-xl border border-zinc-800 bg-zinc-900/60 hover:border-gold/60 hover:bg-zinc-900 transition text-left group"
-            >
-              <div className="flex items-center gap-3.5">
-                <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl border font-black text-xs ${s.badgeBg} ${s.badgeBorder}`}
-                  style={{ color: s.accentColor }}
-                >
-                  {s.iconText}
+        <div className="space-y-5">
+          <div className="space-y-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              Brokers de ejecución
+            </div>
+            {SERVICES.filter((s) => s.id !== "tradingview").map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => handleSelectPlatformToConnect(s.id)}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/60 hover:border-gold/60 hover:bg-zinc-900 transition text-left group"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs ${s.badgeBg} ${s.badgeBorder}`}
+                    style={{ color: s.accentColor }}
+                  >
+                    {s.iconText}
+                  </div>
+                  <div>
+                    <div className="font-bold text-white text-sm group-hover:text-gold transition">{s.name}</div>
+                    <div className="text-xs text-zinc-400">{s.category}</div>
+                  </div>
                 </div>
-                <div>
-                  <div className="font-bold text-white text-sm group-hover:text-gold transition">{s.name}</div>
-                  <div className="text-xs text-zinc-400">{s.category}</div>
+                <span className="text-xs font-semibold text-gold">Conectar →</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-2.5 border-t border-white/10 pt-4">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              Canales de señales y comunidades
+            </div>
+            {[
+              {
+                id: "discord",
+                name: "Discord",
+                desc: "Webhooks para servidores y comunidades VIP",
+                iconText: "DC",
+                accentColor: "#6366f1",
+                badgeBg: "bg-indigo-500/12",
+                badgeBorder: "border-indigo-500/30",
+              },
+              {
+                id: "whatsapp",
+                name: "WhatsApp",
+                desc: "Alertas directas vía Meta Cloud API o Webhook",
+                iconText: "WA",
+                accentColor: "#10b981",
+                badgeBg: "bg-emerald-500/12",
+                badgeBorder: "border-emerald-500/30",
+              },
+              {
+                id: "twitter",
+                name: "X (Twitter)",
+                desc: "Publicación automática de señales y cierres",
+                iconText: "X",
+                accentColor: "#e4e4e7",
+                badgeBg: "bg-white/[0.07]",
+                badgeBorder: "border-white/15",
+              },
+            ].map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => {
+                  setShowPlatformPicker(false);
+                  if (activeTab !== "brokers" && activeTab !== "channels") {
+                    setActiveTab("channels");
+                  }
+                  setOpenChannelId(ch.id);
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/60 hover:border-gold/60 hover:bg-zinc-900 transition text-left group"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs ${ch.badgeBg} ${ch.badgeBorder}`}
+                    style={{ color: ch.accentColor }}
+                  >
+                    {ch.iconText}
+                  </div>
+                  <div>
+                    <div className="font-bold text-white text-sm group-hover:text-gold transition">{ch.name}</div>
+                    <div className="text-xs text-zinc-400">{ch.desc}</div>
+                  </div>
                 </div>
-              </div>
-              <span className="text-xs font-semibold text-gold">Conectar →</span>
-            </button>
-          ))}
+                <span className="text-xs font-semibold text-gold">Configurar →</span>
+              </button>
+            ))}
+          </div>
         </div>
       </FloatingModal>
 

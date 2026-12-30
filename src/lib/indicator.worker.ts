@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { runIndicatorScript, type IndicatorScript } from "./indicatorScript";
+import { runIndicatorScript, type IndicatorScript } from "./indicatorCore";
 
 type Bar = { time?: number; open: number; high: number; low: number; close: number; volume: number };
 

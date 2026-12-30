@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { api } from "@/lib/api";
 import { setSession } from "@/lib/auth";
 import { getFirebaseAuth, getGoogleProvider, isFirebaseConfigured } from "@/lib/firebase";
+import { SPATIAL_SPRING } from "@/components/MotionPrimitives";
 import { toast } from "@/lib/toast";
 
 export default function GoogleAuthButton({
@@ -13,6 +15,7 @@ export default function GoogleAuthButton({
   rememberMe?: boolean;
   onSuccess: () => void;
 }) {
+  const reduced = useReducedMotion();
   const [loading, setLoading] = useState(false);
 
   async function handleGoogle() {
@@ -53,11 +56,14 @@ export default function GoogleAuthButton({
   }
 
   return (
-    <button
+    <motion.button
       type="button"
       onClick={handleGoogle}
       disabled={loading}
-      className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] py-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:border-white/25 hover:bg-white/[0.08] disabled:opacity-50"
+      whileHover={reduced || loading ? undefined : { scale: 1.012, y: -1 }}
+      whileTap={reduced || loading ? undefined : { scale: 0.985 }}
+      transition={SPATIAL_SPRING}
+      className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-white/[0.1] bg-white/[0.04] py-2.5 text-xs font-medium text-white/90 backdrop-blur-xl transition-colors hover:border-white/25 hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
     >
       <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -66,6 +72,6 @@ export default function GoogleAuthButton({
         <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
       </svg>
       {loading ? "Conectando con Google..." : "Continuar con Google"}
-    </button>
+    </motion.button>
   );
 }

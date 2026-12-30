@@ -114,7 +114,7 @@ export const strategiesApi = {
       method: "DELETE",
     }),
   backtest: (data: {
-    broker?: "binance" | "bybit";
+    broker?: "binance" | "bybit" | "mt5";
     symbol: string;
     interval?: string;
     limit?: number;

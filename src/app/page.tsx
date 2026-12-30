@@ -3,16 +3,21 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { api } from "@/lib/api";
 import { getUser, setSession } from "@/lib/auth";
 import { homePath } from "@/lib/plans";
-import StarfieldBackground from "@/components/StarfieldBackground";
-import OrionMark from "@/components/OrionMark";
+import AuthSpatialShell from "@/components/AuthSpatialShell";
 import GoogleAuthButton from "@/components/GoogleAuthButton";
+import { StaggerGroup, StaggerItem, SPATIAL_SPRING } from "@/components/MotionPrimitives";
 import { toast } from "@/lib/toast";
+
+const INPUT_CLASS =
+  "w-full rounded-xl border border-white/[0.1] bg-white/[0.03] px-3.5 py-2.5 text-[13px] font-light text-white placeholder-white/25 backdrop-blur-md outline-none transition-all duration-200 hover:border-white/20 focus:border-teal-400/65 focus:bg-white/[0.06] focus:shadow-[0_0_0_3px_rgba(20,184,166,0.12)]";
 
 export default function LoginPage() {
   const router = useRouter();
+  const reduced = useReducedMotion();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -38,123 +43,108 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-black px-5 py-10 text-white">
-      <StarfieldBackground />
+    <AuthSpatialShell mode="login" maxWidthClass="max-w-[340px]">
+      <form onSubmit={handleSubmit}>
+        <StaggerGroup className="space-y-4">
+          <StaggerItem>
+            <label className="mb-1.5 block text-[11px] font-light text-white/50">
+              Correo
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="tu@email.com"
+              autoComplete="email"
+              required
+              className={INPUT_CLASS}
+            />
+          </StaggerItem>
 
-      <div className="relative z-10 flex w-full max-w-[360px] flex-col items-center gap-7">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <OrionMark className="h-24 w-24 drop-shadow-[0_0_18px_rgba(20,184,166,0.28)]" />
-          <span className="text-xl font-black tracking-[0.28em] text-gold">ORION</span>
-        </div>
-
-        {/* Formulario flotante sin contenedores extra */}
-        <div className="w-full space-y-6">
-          {/* Selector minimalista sin caja */}
-          <div className="flex border-b border-white/10">
-            <button
-              type="button"
-              className="flex-1 border-b-2 border-gold pb-2.5 text-xs font-bold text-white transition-all"
-            >
-              Iniciar sesión
-            </button>
-            <Link
-              href="/register"
-              className="flex-1 text-center pb-2.5 text-xs font-medium text-zinc-400 hover:text-white transition-all"
-            >
-              Registrarse
-            </Link>
-          </div>
-
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            <div>
-              <label className="mb-1.5 block text-xs text-zinc-400 font-medium">Correo electrónico</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="tu@email.com"
-                required
-                className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 text-xs text-white placeholder-zinc-500 backdrop-blur-md outline-none focus:border-gold focus:bg-white/[0.07] transition-all"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs text-zinc-400 font-medium">Contraseña</label>
-                <Link
-                  href="/forgot-password"
-                  className="text-[11px] text-gold hover:underline font-medium"
-                >
-                  ¿Olvidaste tu contraseña?
-                </Link>
-              </div>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                  className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 pr-10 text-xs text-white placeholder-zinc-500 backdrop-blur-md outline-none focus:border-gold focus:bg-white/[0.07] transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors p-1"
-                  title={showPassword ? "Ocultar clave" : "Mostrar clave"}
-                >
-                  {showPassword ? (
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24M1 1l22 22" />
-                    </svg>
-                  ) : (
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 pt-1">
-              <input
-                type="checkbox"
-                id="rememberMe"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-white/[0.04] text-gold focus:ring-gold"
-              />
-              <label htmlFor="rememberMe" className="text-xs text-zinc-400 cursor-pointer">
-                Recordarme en este dispositivo
+          <StaggerItem>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-[11px] font-light text-white/50">
+                Contraseña
               </label>
+              <Link
+                href="/forgot-password"
+                className="text-[11px] font-light text-teal-400/85 transition-colors hover:text-teal-300"
+              >
+                ¿Olvidaste tu clave?
+              </Link>
             </div>
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                autoComplete="current-password"
+                required
+                className={`${INPUT_CLASS} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-white/40 transition-colors hover:text-white"
+                title={showPassword ? "Ocultar clave" : "Mostrar clave"}
+              >
+                {showPassword ? (
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M13.875 18.825A10.05 10.05 0 0112 19c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24M1 1l22 22" />
+                  </svg>
+                ) : (
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                )}
+              </button>
+            </div>
+          </StaggerItem>
 
-            <button
+          <StaggerItem className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="rememberMe"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-white/20 bg-white/[0.04] accent-teal-400"
+            />
+            <label htmlFor="rememberMe" className="cursor-pointer text-xs font-light text-white/50">
+              Recordarme
+            </label>
+          </StaggerItem>
+
+          <StaggerItem className="pt-1">
+            <motion.button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-gold hover:bg-gold-light py-3 text-xs font-bold text-black transition-all shadow-lg shadow-gold/25 disabled:opacity-50 mt-2"
+              whileHover={reduced || loading ? undefined : { scale: 1.015, y: -1 }}
+              whileTap={reduced || loading ? undefined : { scale: 0.985 }}
+              transition={SPATIAL_SPRING}
+              className="group relative flex w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-r from-teal-300 via-teal-400 to-emerald-400 py-3 text-xs font-semibold text-black shadow-[0_10px_30px_rgba(20,184,166,0.32)] transition-shadow hover:shadow-[0_14px_38px_rgba(20,184,166,0.46)] disabled:opacity-50"
             >
-              {loading ? "Entrando..." : "Entrar"}
-            </button>
-          </form>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-700 group-hover:translate-x-full"
+              />
+              <span className="relative">{loading ? "Entrando..." : "Entrar"}</span>
+            </motion.button>
+          </StaggerItem>
+        </StaggerGroup>
+      </form>
 
-          <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-white/10" />
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500">o</span>
-            <div className="h-px flex-1 bg-white/10" />
-          </div>
-
-          <GoogleAuthButton
-            rememberMe={rememberMe}
-            onSuccess={() => router.push(homePath(getUser()))}
-          />
-        </div>
-
-        <div className="text-center text-[10px] text-zinc-500">
-          &copy; {new Date().getFullYear()} Orion. Todos los derechos reservados.
-        </div>
+      <div className="flex items-center gap-3">
+        <div className="h-px flex-1 bg-white/[0.08]" />
+        <span className="text-[10px] text-white/30">o</span>
+        <div className="h-px flex-1 bg-white/[0.08]" />
       </div>
-    </div>
+
+      <GoogleAuthButton
+        rememberMe={rememberMe}
+        onSuccess={() => router.push(homePath(getUser()))}
+      />
+    </AuthSpatialShell>
   );
 }
