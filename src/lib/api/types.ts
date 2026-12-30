@@ -226,6 +226,95 @@ export interface StrategyRecord {
   updatedAt?: string;
 }
 
+export interface StrategyLiveEvent {
+  ts: string;
+  kind: "scan" | "signal" | "risk" | "order" | "error";
+  message: string;
+  action?: string;
+  price?: number;
+}
+
+export interface StrategyLiveStatus {
+  worker: {
+    running: boolean;
+    cycleCount: number;
+    lastCycleAt: string | null;
+    cycleSeconds: number;
+    paperTradingForced: boolean;
+    allowTestnetExecution: boolean;
+  };
+  strategy: {
+    id: number;
+    name: string;
+    isActive: boolean;
+    broker: string;
+    symbol: string;
+    interval: string;
+    quantity: number;
+    estimatedNotionalUsd: number | null;
+  };
+  brokerAccount: {
+    id: number;
+    connected: boolean;
+    accountName: string;
+    environment: string;
+    executionMode: "demo" | "live";
+    willExecuteOnBroker: boolean;
+    externalRef: string | null;
+    server: string;
+    balance: number | null;
+    equity: number | null;
+    currency: string;
+    tradeAllowed: boolean;
+  } | null;
+  risk: {
+    maxOrderUsd: number;
+    maxOpenPositions: number;
+    maxDailyLossUsd: number;
+    pausedByRisk: boolean;
+    pauseReason: string | null;
+    lastRejectReason: string | null;
+    wouldBlockCurrentSize: boolean;
+  } | null;
+  livePrice: number | null;
+  inPosition: boolean;
+  telemetry: {
+    lastEvalAt: string | null;
+    lastAction: string;
+    lastReason: string;
+    lastPrice: number | null;
+    lastConfidence: number | null;
+    blockedByRisk: string | null;
+    recentEvents: StrategyLiveEvent[];
+  };
+  openPositions: Array<{
+    ticket: string;
+    symbol: string;
+    side: "buy" | "sell";
+    volume: number;
+    openPrice: number;
+    currentPrice: number;
+    profit: number;
+    sl: number | null;
+    tp: number | null;
+    comment: string;
+  }>;
+  recentTrades: Array<{
+    id: number;
+    ticket: string | null;
+    symbol: string;
+    side: "buy" | "sell";
+    quantity: number | null;
+    status: string;
+    entryPrice: number;
+    exitPrice: number | null;
+    pnlPct: number | null;
+    closeReason: string | null;
+    openedAt: string | null;
+    closedAt: string | null;
+  }>;
+}
+
 export interface SignalRecord {
   id: number;
   strategyId: number;

@@ -6,6 +6,7 @@ import type {
   BrokerStatus,
   CreateBrokerAccountPayload,
   SignalRecord,
+  StrategyLiveStatus,
   StrategyRecord,
   TradeOrderRecord,
   UpdateBrokerAccountPayload,
@@ -81,6 +82,7 @@ export const engineApi = {
 export const strategiesApi = {
   list: () => request<StrategyRecord[]>("/strategies"),
   get: (id: number) => request<StrategyRecord>(`/strategies/${id}`),
+  live: (id: number) => request<StrategyLiveStatus>(`/strategies/${id}/live`),
   create: (data: {
     userId?: number;
     name: string;

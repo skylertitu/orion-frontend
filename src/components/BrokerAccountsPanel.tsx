@@ -16,6 +16,7 @@ import { toast } from "@/lib/toast";
 import { confirmAction } from "@/lib/confirm";
 import FloatingModal from "@/components/FloatingModal";
 import { ModuleGlyph } from "@/components/ModuleGlyph";
+import PlatformLogo from "@/components/PlatformLogo";
 import ConnectedMarketsList from "@/components/ConnectedMarketsList";
 import SignalChannelsPanel from "@/components/SignalChannelsPanel";
 
@@ -170,6 +171,7 @@ export default function BrokerAccountsPanel() {
   const [statuses, setStatuses] = useState<BrokerStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [testingId, setTestingId] = useState<number | null>(null);
+  const [quickLinkingMt5, setQuickLinkingMt5] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -188,6 +190,7 @@ export default function BrokerAccountsPanel() {
 
   // Selector de plataforma cuando se hace clic en "+ Nueva Conexión"
   const [showPlatformPicker, setShowPlatformPicker] = useState(false);
+  const [manageBrokerId, setManageBrokerId] = useState<string | null>(null);
 
   // Estado del conector nativo de MetaTrader 5
   const [mt5Bridge, setMt5Bridge] = useState<{
@@ -370,6 +373,43 @@ export default function BrokerAccountsPanel() {
     } else {
       toast.error(res.error || "No se pudo eliminar la cuenta");
     }
+  }
+
+  async function handleQuickLinkMt5() {
+    const current = getUser();
+    if (!current) return;
+    setQuickLinkingMt5(true);
+    const res = await api.brokerAccounts.create({
+      userId: current.id,
+      brokerId: "mt5",
+      accountName: "MetaTrader 5 (PC)",
+      accountType: "live",
+      environment: "mainnet",
+      isPrimary: accounts.filter((a) => a.brokerId === "mt5").length === 0,
+      meta: {
+        executionMode: "live",
+        connectionMode: "local_terminal",
+      },
+      credentials: {},
+    });
+    if (res.success && res.data) {
+      if (res.data.status === "connected") {
+        const meta = (res.data.meta || {}) as Record<string, unknown>;
+        const bal = meta.balance != null ? ` · Saldo: $${Number(meta.balance).toLocaleString()}` : "";
+        if (meta.tradeAllowed === false) {
+          toast.info(`MT5 conectado${bal}. Activa el botón "Algo Trading" en verde dentro de MT5.`);
+        } else {
+          toast.success(`¡MetaTrader 5 enlazado${bal}!`);
+        }
+      } else {
+        toast.error(res.data.lastError || "Abre MetaTrader 5 con tu sesión iniciada e intenta de nuevo.");
+      }
+      await load();
+      await checkMt5Status(false);
+    } else {
+      toast.error(res.error || "No se pudo enlazar MetaTrader 5");
+    }
+    setQuickLinkingMt5(false);
   }
 
   async function handleCreate(e: FormEvent) {
@@ -700,10 +740,13 @@ export default function BrokerAccountsPanel() {
                       <div>
                         <div className="mb-3.5 flex items-center justify-between gap-2">
                           <div
-                            className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
-                            style={{ color: srv.accentColor }}
+                            className={`flex h-11 w-11 items-center justify-center rounded-2xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-transform duration-200 group-hover:scale-105 ${srv.badgeBg} ${srv.badgeBorder}`}
+                            style={{
+                              color: srv.accentColor,
+                              boxShadow: `inset 0 1px 0 rgba(255,255,255,0.08), 0 0 20px ${srv.accentColor}1c`,
+                            }}
                           >
-                            {srv.iconText}
+                            <PlatformLogo id={srv.id} className="h-5 w-5" />
                           </div>
 
                           {isTradingView ? (
@@ -742,11 +785,25 @@ export default function BrokerAccountsPanel() {
                         <h3 className="text-sm font-bold text-white">{srv.name}</h3>
                         <p className="mt-0.5 text-[11px] text-zinc-500">
                           {isConnected
-                            ? primaryAcc?.accountName || primaryAcc?.externalRef || srv.category
+                            ? (() => {
+                                const m = (primaryAcc?.meta || {}) as Record<string, unknown>;
+                                if (srv.id === "mt5" && m.balance != null) {
+                                  const modeTag = primaryAcc?.environment === "testnet" ? "DEMO" : "REAL";
+                                  return `${modeTag} #${primaryAcc?.externalRef || ""} · $${Number(m.balance).toLocaleString()} ${String(m.currency || "USD")}`;
+                                }
+                                return primaryAcc?.accountName || primaryAcc?.externalRef || srv.category;
+                              })()
                             : isPendingOrError
                               ? primaryAcc?.lastError || "Guardada, sin enlace activo"
                               : srv.category}
                         </p>
+                        {isConnected &&
+                          srv.id === "mt5" &&
+                          (primaryAcc?.meta as Record<string, unknown> | undefined)?.tradeAllowed === false && (
+                            <p className="mt-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300">
+                              Activa &ldquo;Algo Trading&rdquo; en verde en tu app MT5 para abrir órdenes.
+                            </p>
+                          )}
                       </div>
 
                       <div className="mt-4">
@@ -761,10 +818,10 @@ export default function BrokerAccountsPanel() {
                         ) : isConnected ? (
                           <button
                             type="button"
-                            onClick={() => openForm(srv.id)}
+                            onClick={() => setManageBrokerId(srv.id)}
                             className="w-full rounded-xl border border-white/12 bg-white/[0.04] py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
                           >
-                            Configurar
+                            Ver / Configurar
                           </button>
                         ) : isPendingOrError ? (
                           <button
@@ -775,6 +832,24 @@ export default function BrokerAccountsPanel() {
                           >
                             {primaryAcc && testingId === primaryAcc.id ? "Verificando..." : "Reintentar conexión"}
                           </button>
+                        ) : srv.id === "mt5" ? (
+                          <div className="flex flex-col gap-1.5">
+                            <button
+                              type="button"
+                              disabled={quickLinkingMt5}
+                              onClick={() => void handleQuickLinkMt5()}
+                              className="w-full rounded-xl bg-emerald-500/20 border border-emerald-400/40 py-2 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/30 disabled:opacity-50"
+                            >
+                              {quickLinkingMt5 ? "Enlazando MT5..." : "Enlazar MT5 abierto (1 clic)"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openForm(srv.id)}
+                              className="w-full rounded-lg py-1 text-[10px] font-medium text-zinc-500 transition hover:text-zinc-200"
+                            >
+                              o ingresar login manual
+                            </button>
+                          </div>
                         ) : (
                           <button
                             type="button"
@@ -817,10 +892,10 @@ export default function BrokerAccountsPanel() {
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <div
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-black tracking-wide ${srv.badgeBg} ${srv.badgeBorder}`}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${srv.badgeBg} ${srv.badgeBorder}`}
                         style={{ color: srv.accentColor }}
                       >
-                        {srv.iconText}
+                        <PlatformLogo id={srv.id} className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
                         <h4 className="truncate text-xs font-semibold text-zinc-200">{srv.name}</h4>
@@ -857,11 +932,19 @@ export default function BrokerAccountsPanel() {
                       className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
                     >
                       <div className="flex items-center gap-3">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            acc.status === "connected" ? "bg-emerald-400" : "bg-zinc-600"
-                          }`}
-                        />
+                        <div
+                          className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                            srv?.badgeBg || "bg-white/[0.05]"
+                          } ${srv?.badgeBorder || "border-white/10"}`}
+                          style={{ color: srv?.accentColor || "#e4e4e7" }}
+                        >
+                          <PlatformLogo id={acc.brokerId} className="h-4 w-4" />
+                          <span
+                            className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#080808] ${
+                              acc.status === "connected" ? "bg-emerald-400" : "bg-zinc-600"
+                            }`}
+                          />
+                        </div>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-white">{acc.accountName}</span>
@@ -965,7 +1048,15 @@ export default function BrokerAccountsPanel() {
                       className="flex items-center justify-between gap-3 py-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                        <div
+                          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
+                            srv?.badgeBg || "bg-white/[0.05]"
+                          } ${srv?.badgeBorder || "border-white/10"}`}
+                          style={{ color: srv?.accentColor || "#e4e4e7" }}
+                        >
+                          <PlatformLogo id={acc.brokerId} className="h-4 w-4" />
+                          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-[#080808] bg-emerald-400" />
+                        </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="text-sm font-semibold text-white truncate">{acc.accountName}</span>
@@ -1008,13 +1099,23 @@ export default function BrokerAccountsPanel() {
               <div className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
                 {activeBotStrategies.map((st) => {
                   const cfg = (st.config || {}) as unknown as Record<string, unknown>;
+                  const brokerKey = String(cfg.broker || "binance").toLowerCase();
+                  const stSrv = SERVICES.find((s) => s.id === brokerKey);
                   return (
                     <div
                       key={`bot-st-${st.id}`}
                       className="flex items-center justify-between gap-3 py-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                        <div
+                          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
+                            stSrv?.badgeBg || "bg-white/[0.05]"
+                          } ${stSrv?.badgeBorder || "border-white/10"}`}
+                          style={{ color: stSrv?.accentColor || "#e4e4e7" }}
+                        >
+                          <PlatformLogo id={brokerKey} className="h-4 w-4" />
+                          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-[#080808] bg-emerald-400" />
+                        </div>
                         <div className="min-w-0">
                           <div className="text-sm font-semibold text-white truncate">{st.name}</div>
                           <div className="text-[11px] text-zinc-500 font-mono">
@@ -1151,6 +1252,135 @@ export default function BrokerAccountsPanel() {
 
       {/* 5. MODAL SELECCIONADOR DE PLATAFORMA (Solo si se hace clic en "+ Nueva Conexión") */}
       <FloatingModal
+        open={Boolean(manageBrokerId)}
+        onClose={() => setManageBrokerId(null)}
+        title={`Cuentas de ${SERVICES.find((s) => s.id === manageBrokerId)?.name || manageBrokerId || ""}`}
+        subtitle="Verifica el saldo, comprueba permisos o desvincula una cuenta conectada"
+      >
+        {manageBrokerId && (() => {
+          const list = accountsByBroker.get(manageBrokerId) || [];
+          return (
+            <div className="space-y-4">
+              {list.length === 0 ? (
+                <p className="text-xs text-zinc-400">No hay cuentas vinculadas todavía.</p>
+              ) : (
+                <div className="space-y-3">
+                  {list.map((acc) => {
+                    const m = (acc.meta || {}) as Record<string, unknown>;
+                    const isMt5 = acc.brokerId === "mt5";
+                    const algoOff = isMt5 && m.tradeAllowed === false;
+                    const modeTag = acc.environment === "testnet" ? "DEMO" : "REAL";
+                    return (
+                      <div
+                        key={`mgr-${acc.id}`}
+                        className="rounded-2xl border border-white/10 bg-black/50 p-4 space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-white">{acc.accountName}</span>
+                              <span
+                                className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+                                  acc.environment === "testnet"
+                                    ? "bg-sky-500/15 text-sky-300"
+                                    : "bg-emerald-500/15 text-emerald-300"
+                                }`}
+                              >
+                                {modeTag}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                              {acc.externalRef ? `#${acc.externalRef}` : "Sin ID"}
+                              {m.server ? ` · ${String(m.server)}` : ""}
+                            </div>
+                          </div>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                              acc.status === "connected"
+                                ? "bg-emerald-500/15 text-emerald-400"
+                                : "bg-amber-500/15 text-amber-300"
+                            }`}
+                          >
+                            {acc.status === "connected" ? "Conectada" : "Revisar"}
+                          </span>
+                        </div>
+
+                        {isMt5 && m.balance != null && (
+                          <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5 font-mono text-xs">
+                            <div>
+                              <div className="text-[9px] uppercase text-zinc-500">Balance</div>
+                              <div className="font-bold text-white">
+                                ${Number(m.balance).toLocaleString()} {String(m.currency || "USD")}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] uppercase text-zinc-500">Algo Trading MT5</div>
+                              <div className={algoOff ? "font-bold text-amber-300" : "font-bold text-emerald-400"}>
+                                {algoOff ? "Apagado (Rojo)" : "Activo (Verde)"}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {algoOff && (
+                          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
+                            En la barra superior de MetaTrader 5, haz clic en el botón <strong>Algo Trading</strong> hasta verlo en <strong>verde</strong>, y luego pulsa <strong>Actualizar estado</strong> aquí abajo.
+                          </p>
+                        )}
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={testingId === acc.id}
+                            onClick={() => void handleTest(acc.id)}
+                            className="flex-1 rounded-xl bg-gold/20 border border-gold/40 py-2 text-xs font-bold text-gold transition hover:bg-gold/30 disabled:opacity-40"
+                          >
+                            {testingId === acc.id ? "Verificando..." : "Actualizar estado y saldo"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handleDelete(acc.id).then(() => {
+                                if (list.length <= 1) setManageBrokerId(null);
+                              });
+                            }}
+                            className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300 transition hover:bg-red-500/20"
+                          >
+                            Desvincular
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between border-t border-white/10 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = manageBrokerId;
+                    setManageBrokerId(null);
+                    openForm(target);
+                  }}
+                  className="text-xs font-semibold text-zinc-400 transition hover:text-gold"
+                >
+                  + Conectar otra cuenta de este broker
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManageBrokerId(null)}
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.1]"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </FloatingModal>
+
+      <FloatingModal
         open={showPlatformPicker}
         onClose={() => setShowPlatformPicker(false)}
         title="Nueva conexión"
@@ -1170,10 +1400,10 @@ export default function BrokerAccountsPanel() {
               >
                 <div className="flex items-center gap-3.5">
                   <div
-                    className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs ${s.badgeBg} ${s.badgeBorder}`}
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${s.badgeBg} ${s.badgeBorder}`}
                     style={{ color: s.accentColor }}
                   >
-                    {s.iconText}
+                    <PlatformLogo id={s.id} className="h-5 w-5" />
                   </div>
                   <div>
                     <div className="font-bold text-white text-sm group-hover:text-gold transition">{s.name}</div>
@@ -1232,10 +1462,10 @@ export default function BrokerAccountsPanel() {
               >
                 <div className="flex items-center gap-3.5">
                   <div
-                    className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs ${ch.badgeBg} ${ch.badgeBorder}`}
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${ch.badgeBg} ${ch.badgeBorder}`}
                     style={{ color: ch.accentColor }}
                   >
-                    {ch.iconText}
+                    <PlatformLogo id={ch.id} className="h-5 w-5" />
                   </div>
                   <div>
                     <div className="font-bold text-white text-sm group-hover:text-gold transition">{ch.name}</div>
@@ -1261,10 +1491,10 @@ export default function BrokerAccountsPanel() {
           <div className="flex items-center justify-between p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/60">
             <div className="flex items-center gap-3">
               <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs ${activeModalService.badgeBg} ${activeModalService.badgeBorder}`}
+                className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${activeModalService.badgeBg} ${activeModalService.badgeBorder}`}
                 style={{ color: activeModalService.accentColor }}
               >
-                {activeModalService.iconText}
+                <PlatformLogo id={activeModalService.id} className="h-5 w-5" />
               </div>
               <div>
                 <div className="font-bold text-white text-sm">{activeModalService.name}</div>

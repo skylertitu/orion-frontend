@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { SPATIAL_EASE, SPATIAL_SPRING } from "@/components/MotionPrimitives";
+import { SPATIAL_EASE } from "@/components/MotionPrimitives";
 
 export default function FloatingModal({
   open,
@@ -22,6 +23,11 @@ export default function FloatingModal({
   className?: string;
 }) {
   const reduced = useReducedMotion();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -37,10 +43,12 @@ export default function FloatingModal({
     };
   }, [open, onClose]);
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden p-3 sm:p-5">
           {/* Backdrop OLED Glass */}
           <motion.button
             type="button"
@@ -48,33 +56,21 @@ export default function FloatingModal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: SPATIAL_EASE }}
-            className="absolute inset-0 bg-black/82 backdrop-blur-md"
+            transition={{ duration: 0.16, ease: SPATIAL_EASE }}
+            className="fixed inset-0 bg-black/82 backdrop-blur-md"
             onClick={onClose}
           />
 
-          {/* Modal Dialog Box — Spatial Dark Glass */}
+          {/* Modal Dialog Box — Fijo y centrado en el viewport sin desplazarse */}
           <motion.div
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            initial={
-              reduced
-                ? { opacity: 0 }
-                : { opacity: 0, scale: 0.95, y: 14, filter: "blur(6px)" }
-            }
-            animate={
-              reduced
-                ? { opacity: 1 }
-                : { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }
-            }
-            exit={
-              reduced
-                ? { opacity: 0 }
-                : { opacity: 0, scale: 0.97, y: 8, filter: "blur(4px)" }
-            }
-            transition={reduced ? { duration: 0.15 } : SPATIAL_SPRING}
-            className={`relative z-10 w-full overflow-hidden rounded-[24px] border border-white/12 bg-[#0a0a0a]/95 shadow-[0_32px_90px_rgba(0,0,0,0.92)] backdrop-blur-3xl ${
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.16, ease: SPATIAL_EASE }}
+            className={`relative z-10 flex max-h-[86vh] w-full flex-col overflow-hidden rounded-[24px] border border-white/12 bg-[#0a0a0a]/96 shadow-[0_32px_90px_rgba(0,0,0,0.92)] backdrop-blur-3xl ${
               wide ? "max-w-xl" : "max-w-lg"
             } ${className || ""}`}
           >
@@ -84,33 +80,32 @@ export default function FloatingModal({
               className="orion-hairline pointer-events-none absolute inset-x-10 top-0 h-px opacity-80"
             />
 
-            {/* Header */}
-            <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] bg-white/[0.02] px-6 py-4">
+            {/* Header fijo */}
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] bg-white/[0.02] px-6 py-4">
               <div className="min-w-0">
                 <h3 className="text-base font-semibold tracking-tight text-white">{title}</h3>
                 {subtitle && <p className="mt-0.5 text-xs text-zinc-400">{subtitle}</p>}
               </div>
-              <motion.button
+              <button
                 type="button"
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.92 }}
                 onClick={onClose}
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-zinc-400 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-zinc-400 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
                 aria-label="Cerrar"
               >
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
-              </motion.button>
+              </button>
             </div>
 
-            {/* Content */}
-            <div className="max-h-[min(85vh,44rem)] overflow-y-auto p-6">
+            {/* Contenido con scroll interno limpio */}
+            <div className="min-h-0 flex-1 overflow-y-auto p-6">
               {children}
             </div>
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import type {
   BacktestResult,
   BrokerAccountPublic,
@@ -15,6 +16,8 @@ import {
   getMarketsForBroker,
 } from "@/lib/markets";
 import { getJcPresetClient } from "@/lib/jcAcademyPresets";
+import PlatformLogo from "@/components/PlatformLogo";
+import LiveBotMonitorModal from "@/components/LiveBotMonitorModal";
 import {
   computeLiveScheduleStatus,
   SESSION_PRESETS,
@@ -602,6 +605,7 @@ export default function StrategyBlockBuilder({
   const [panelOpen, setPanelOpen] = useState(false);
   const [rightMode, setRightMode] = useState<"options" | "edit" | "saved">("edit");
   const [editTab, setEditTab] = useState<"market" | "rules" | "risk" | "schedule">("market");
+  const [showAdvancedMotor, setShowAdvancedMotor] = useState(false);
   const [selectedNode, setSelectedNode] = useState<SelectedNode>({ kind: "rule", id: "e1" });
   const [canvasDragActive, setCanvasDragActive] = useState(false);
   const [clockNow, setClockNow] = useState<number>(() => Date.now());
@@ -635,6 +639,19 @@ export default function StrategyBlockBuilder({
   const activeJcPreset = useMemo(
     () => (jcPresetId ? getJcPresetClient(jcPresetId) || null : null),
     [jcPresetId]
+  );
+
+  const [liveMonitorId, setLiveMonitorId] = useState<number | null>(null);
+
+  const liveMonitorStrategy = useMemo(
+    () => (liveMonitorId ? strategies.find((s) => s.id === liveMonitorId) || null : null),
+    [liveMonitorId, strategies]
+  );
+
+  // Estrategia actualmente abierta en el lienzo (si ya está guardada)
+  const currentStrategyRecord = useMemo(
+    () => (editingId ? strategies.find((s) => s.id === editingId) || null : null),
+    [editingId, strategies]
   );
 
   // Solo estrategias propias del usuario actual disponibles para agregar al árbol (excluye la actual)
@@ -1661,18 +1678,19 @@ export default function StrategyBlockBuilder({
 
           {/* Grid de Árboles y Estrategias */}
           {loadingStrategies ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {Array.from({ length: 4 }).map((_, i) => (
+            <div className="grid gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+              {Array.from({ length: 6 }).map((_, i) => (
                 <div
                   key={i}
-                  className="h-48 animate-pulse rounded-[22px] border border-white/[0.06] bg-white/[0.02]"
+                  className="h-44 animate-pulse rounded-[18px] border border-white/[0.06] bg-white/[0.02]"
                 />
               ))}
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            <div className="grid gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {hubStrategies.map((st) => {
                 const cfg = (st.config || {}) as unknown as Record<string, unknown>;
+                const brokerKey = String(cfg.broker || "mt5").toLowerCase();
                 const jcPreset = cfg.jcPreset ? getJcPresetClient(String(cfg.jcPreset)) : undefined;
                 const subList = Array.isArray(cfg.subStrategies) ? cfg.subStrategies : [];
                 const entryCount = Array.isArray(cfg.entryConditions) ? cfg.entryConditions.length : 0;
@@ -1688,9 +1706,9 @@ export default function StrategyBlockBuilder({
                       loadStrategyToCanvas(st);
                     }}
                     title="Doble clic para abrir en la gráfica"
-                    className={`group relative flex cursor-pointer select-none flex-col justify-between overflow-hidden rounded-[22px] border p-5 backdrop-blur-2xl transition-all duration-200 hover:-translate-y-0.5 ${
+                    className={`group relative flex cursor-pointer select-none flex-col justify-between overflow-hidden rounded-[18px] border p-4 backdrop-blur-2xl transition-all duration-200 hover:-translate-y-0.5 ${
                       st.isActive
-                        ? "border-emerald-500/35 bg-[#0a0c0b]/95 shadow-[0_14px_40px_rgba(0,0,0,0.65)]"
+                        ? "border-emerald-500/35 bg-[#0a0c0b]/95 shadow-[0_12px_32px_rgba(0,0,0,0.65)]"
                         : isTree
                           ? "border-indigo-500/25 bg-[#0a0a10]/90 hover:border-indigo-400/45"
                           : "border-white/[0.08] bg-[#0a0a0a]/90 hover:border-white/20 hover:bg-[#0d0d10]"
@@ -1698,54 +1716,56 @@ export default function StrategyBlockBuilder({
                   >
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-8 top-0 h-px opacity-75 transition-opacity group-hover:opacity-100"
+                      className="pointer-events-none absolute inset-x-6 top-0 h-px opacity-75 transition-opacity group-hover:opacity-100"
                       style={{
                         background: `linear-gradient(90deg, transparent, ${accentHex}88, transparent)`,
                       }}
                     />
 
-                    <div className="space-y-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-300">
-                            {String(cfg.broker || "mt5").toUpperCase()}
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex min-w-0 items-center gap-1">
+                          <span
+                            className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-zinc-300"
+                            title={brokerKey.toUpperCase()}
+                          >
+                            <PlatformLogo id={brokerKey} className="h-3 w-3 shrink-0" />
+                            <span>{brokerKey.toUpperCase()}</span>
                           </span>
                           {jcPreset ? (
-                            <span className="rounded-md bg-gold/15 px-2 py-0.5 font-mono text-[10px] font-bold text-gold">
+                            <span className="truncate rounded-md bg-gold/15 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-gold">
                               {jcPreset.tag}
                             </span>
                           ) : isTree ? (
-                            <span className="rounded-md bg-indigo-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-300">
+                            <span className="truncate rounded-md bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-indigo-300">
                               ÁRBOL · {subList.length}
                             </span>
                           ) : (
-                            <span className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-400">
-                              ESTRATEGIA
+                            <span className="truncate rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-zinc-400">
+                              ESTR.
                             </span>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`text-[10px] font-semibold ${
-                              st.isActive ? "text-emerald-400" : "text-zinc-500"
-                            }`}
-                          >
-                            {st.isActive ? "Activa" : "Pausa"}
-                          </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
                           <button
                             type="button"
                             role="switch"
                             aria-checked={st.isActive}
-                            onClick={() => void onToggleStrategy(st)}
-                            title={st.isActive ? "Pausar bot" : "Activar bot 24/7"}
-                            className={`relative h-5 w-9 rounded-full transition-colors ${
+                            onClick={() => {
+                              const turningOn = !st.isActive;
+                              void onToggleStrategy(st).then(() => {
+                                if (turningOn) setLiveMonitorId(st.id);
+                              });
+                            }}
+                            title={st.isActive ? "Activa 24/7 — clic para pausar" : "En pausa — clic para activar 24/7"}
+                            className={`relative h-[18px] w-8 rounded-full transition-colors ${
                               st.isActive ? "bg-emerald-500" : "bg-zinc-700"
                             }`}
                           >
                             <span
-                              className={`block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
-                                st.isActive ? "translate-x-[18px]" : "translate-x-[3px]"
+                              className={`block h-3 w-3 rounded-full bg-white transition-transform ${
+                                st.isActive ? "translate-x-[17px]" : "translate-x-[3px]"
                               }`}
                             />
                           </button>
@@ -1753,14 +1773,20 @@ export default function StrategyBlockBuilder({
                       </div>
 
                       <div>
-                        <h3 className="truncate text-[15px] font-medium tracking-tight text-white group-hover:text-gold transition">
+                        <h3 className="truncate text-[14px] font-medium tracking-tight text-white group-hover:text-gold transition">
                           {st.name}
                         </h3>
-                        <div className="mt-1.5 flex items-center gap-2 font-mono text-[11px] text-zinc-500">
+                        <div className="mt-1 flex items-center gap-1.5 font-mono text-[10.5px] text-zinc-500">
                           <span className="text-zinc-300">{formatMarketPair(String(cfg.symbol || "BTCUSDT"))}</span>
                           <span>·</span>
                           <span>{String(cfg.interval || "15m")}</span>
-                          {(entryCount > 0 || exitCount > 0) && (
+                          {st.isActive && (
+                            <>
+                              <span>·</span>
+                              <span className="text-emerald-400">Activa</span>
+                            </>
+                          )}
+                          {!st.isActive && (entryCount > 0 || exitCount > 0) && (
                             <>
                               <span>·</span>
                               <span>{entryCount + exitCount} reglas</span>
@@ -1770,19 +1796,34 @@ export default function StrategyBlockBuilder({
                       </div>
                     </div>
 
-                    <div className="mt-5 flex items-center gap-2 border-t border-white/[0.06] pt-3">
+                    <div className="mt-4 flex items-center gap-1.5 border-t border-white/[0.06] pt-2.5">
                       <button
                         type="button"
                         onClick={() => loadStrategyToCanvas(st)}
-                        className="flex-1 rounded-xl bg-white/[0.08] py-2 text-xs font-semibold text-white transition hover:bg-gold hover:text-black"
+                        className="flex-1 rounded-xl bg-white/[0.08] py-1.5 text-[11.5px] font-semibold text-white transition hover:bg-gold hover:text-black"
                       >
                         Abrir gráfica
                       </button>
                       <button
                         type="button"
+                        onClick={() => setLiveMonitorId(st.id)}
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition ${
+                          st.isActive
+                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                            : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-white"
+                        }`}
+                        title="Ver operaciones en tiempo real"
+                        aria-label="Ver operaciones en tiempo real"
+                      >
+                        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
                         disabled={saving}
                         onClick={() => void duplicateFromHub(st)}
-                        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-zinc-400 transition hover:border-white/25 hover:text-white disabled:opacity-40"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition hover:border-white/25 hover:text-white disabled:opacity-40"
                         title="Duplicar árbol / estrategia"
                         aria-label="Duplicar"
                       >
@@ -1798,7 +1839,7 @@ export default function StrategyBlockBuilder({
                             if (editingId === st.id) setEditingId(null);
                           });
                         }}
-                        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-zinc-500 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-500 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
                         title="Eliminar"
                         aria-label="Eliminar"
                       >
@@ -1815,25 +1856,30 @@ export default function StrategyBlockBuilder({
               <button
                 type="button"
                 onClick={() => startNewStrategy(true)}
-                className="group flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-[22px] border border-dashed border-white/15 bg-white/[0.015] p-6 text-center transition hover:border-gold/50 hover:bg-gold/[0.04]"
+                className="group flex min-h-[164px] flex-col items-center justify-center gap-2.5 rounded-[18px] border border-dashed border-white/15 bg-white/[0.015] p-4 text-center transition hover:border-gold/50 hover:bg-gold/[0.04]"
               >
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/12 bg-white/[0.04] text-zinc-300 transition group-hover:border-gold/50 group-hover:bg-gold/15 group-hover:text-gold">
-                  <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/12 bg-white/[0.04] text-zinc-300 transition group-hover:border-gold/50 group-hover:bg-gold/15 group-hover:text-gold">
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
                   </svg>
                 </span>
                 <div>
-                  <div className="text-sm font-semibold text-zinc-200 group-hover:text-white">
+                  <div className="text-xs font-semibold text-zinc-200 group-hover:text-white">
                     Crear nuevo árbol
                   </div>
-                  <div className="mt-0.5 text-[11px] text-zinc-500">
-                    Combina varias estrategias o indicadores en una gráfica propia
+                  <div className="mt-0.5 text-[10.5px] leading-snug text-zinc-500">
+                    Combina estrategias e indicadores
                   </div>
                 </div>
               </button>
             </div>
           )}
         </div>
+        <LiveBotMonitorModal
+          strategy={liveMonitorStrategy}
+          onClose={() => setLiveMonitorId(null)}
+          onToggleStrategy={onToggleStrategy}
+        />
       </div>
     );
   }
@@ -2368,16 +2414,16 @@ export default function StrategyBlockBuilder({
       {/* BARRA IZQUIERDA DE ICONOS FLOTANTE */}
       <nav
         aria-label="Herramientas del árbol"
-        className="absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-2xl border border-white/12 bg-[#0a0b10]/92 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.8)] backdrop-blur-2xl"
+        className="absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border border-white/12 bg-[#0a0b10]/94 p-1.5 shadow-[0_18px_52px_rgba(0,0,0,0.85)] backdrop-blur-2xl"
       >
+        {/* 1. Menú de árboles (Hub) */}
         <button
           type="button"
           onClick={() => {
             setQuickAddMenu(null);
             setViewMode("hub");
           }}
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-zinc-400 transition hover:bg-white/[0.08] hover:text-white"
-          title="Menú de árboles de pensamiento"
+          className="group relative flex h-8 w-8 items-center justify-center rounded-xl text-zinc-400 transition hover:bg-white/[0.08] hover:text-white"
           aria-label="Menú de árboles"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
@@ -2386,10 +2432,12 @@ export default function StrategyBlockBuilder({
             <rect x="3" y="14" width="7" height="7" rx="1.5" />
             <rect x="14" y="14" width="7" height="7" rx="1.5" />
           </svg>
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            Menú de árboles
+          </span>
         </button>
 
-        <span className="h-px w-5 bg-white/10" />
-
+        {/* 2. Agregar nodos e indicadores */}
         <button
           type="button"
           onClick={() => {
@@ -2400,45 +2448,147 @@ export default function StrategyBlockBuilder({
               setPanelOpen(true);
             }
           }}
-          className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+          className={`group relative flex h-8 w-8 items-center justify-center rounded-xl transition ${
             panelOpen && rightMode === "options"
-              ? "bg-gold/20 text-gold shadow-[0_0_16px_rgba(20,184,166,0.28)]"
+              ? "bg-gold/20 text-gold shadow-[0_0_16px_rgba(20,184,166,0.3)]"
               : "text-zinc-400 hover:bg-white/[0.08] hover:text-white"
           }`}
-          title="Agregar nodos y estrategias"
-          aria-label="Agregar nodos"
+          aria-label="Agregar nodos e indicadores"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
             <rect x="3" y="3" width="18" height="18" rx="4" />
             <path strokeLinecap="round" d="M12 8v8M8 12h8" />
           </svg>
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            Agregar nodos
+          </span>
         </button>
 
+        <span className="my-0.5 h-px w-5 bg-white/10" />
+
+        {/* 3. Activo y broker */}
         <button
           type="button"
           onClick={() => {
-            if (panelOpen && rightMode === "edit") {
+            if (panelOpen && rightMode === "edit" && editTab === "market") {
               setPanelOpen(false);
             } else {
+              selectNodeAndTab({ kind: "market" });
               setRightMode("edit");
               setPanelOpen(true);
             }
           }}
-          className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
-            panelOpen && rightMode === "edit"
-              ? "bg-gold/20 text-gold shadow-[0_0_16px_rgba(20,184,166,0.28)]"
+          className={`group relative flex h-8 w-8 items-center justify-center rounded-xl transition ${
+            panelOpen && rightMode === "edit" && editTab === "market"
+              ? "bg-blue-500/20 text-blue-400 shadow-[0_0_16px_rgba(59,130,246,0.3)]"
               : "text-zinc-400 hover:bg-white/[0.08] hover:text-white"
           }`}
-          title="Editar estrategia"
-          aria-label="Editar estrategia"
+          aria-label="Activo y broker"
+        >
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M7 4v3m0 8v5" />
+            <rect x="5" y="7" width="4" height="8" rx="1" />
+            <path d="M17 5v4m0 6v5" />
+            <rect x="15" y="9" width="4" height="6" rx="1" />
+          </svg>
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            1. Activo y broker
+          </span>
+        </button>
+
+        {/* 4. Entradas y reglas */}
+        <button
+          type="button"
+          onClick={() => {
+            if (panelOpen && rightMode === "edit" && editTab === "rules") {
+              setPanelOpen(false);
+            } else {
+              setEditTab("rules");
+              setRightMode("edit");
+              setPanelOpen(true);
+            }
+          }}
+          className={`group relative flex h-8 w-8 items-center justify-center rounded-xl transition ${
+            panelOpen && rightMode === "edit" && editTab === "rules"
+              ? "bg-emerald-500/20 text-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.3)]"
+              : "text-zinc-400 hover:bg-white/[0.08] hover:text-white"
+          }`}
+          aria-label="Entradas y reglas"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
             <path strokeLinecap="round" d="M4 7h10M18 7h2M4 17h4M12 17h8" />
             <circle cx="16" cy="7" r="2" />
             <circle cx="10" cy="17" r="2" />
           </svg>
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            2. Entradas y reglas
+          </span>
         </button>
 
+        {/* 5. Gestión de riesgo (SL / TP / Break Even / Candado) */}
+        <button
+          type="button"
+          onClick={() => {
+            if (panelOpen && rightMode === "edit" && editTab === "risk") {
+              setPanelOpen(false);
+            } else {
+              selectNodeAndTab({ kind: "risk" });
+              setRightMode("edit");
+              setPanelOpen(true);
+            }
+          }}
+          className={`group relative flex h-8 w-8 items-center justify-center rounded-xl transition ${
+            panelOpen && rightMode === "edit" && editTab === "risk"
+              ? "bg-amber-500/20 text-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.3)]"
+              : "text-zinc-400 hover:bg-white/[0.08] hover:text-white"
+          }`}
+          aria-label="Gestión de riesgo"
+        >
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" />
+            <path d="M9.5 12.2l1.8 1.8 3.7-3.8" />
+          </svg>
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            3. Riesgo (SL / TP)
+          </span>
+        </button>
+
+        {/* 6. Horario y cronómetro */}
+        <button
+          type="button"
+          onClick={() => {
+            if (panelOpen && rightMode === "edit" && editTab === "schedule") {
+              setPanelOpen(false);
+            } else {
+              selectNodeAndTab({ kind: "schedule" });
+              setRightMode("edit");
+              setPanelOpen(true);
+            }
+          }}
+          className={`group relative flex h-8 w-8 items-center justify-center rounded-xl transition ${
+            panelOpen && rightMode === "edit" && editTab === "schedule"
+              ? "bg-sky-500/20 text-sky-400 shadow-[0_0_16px_rgba(56,189,248,0.3)]"
+              : "text-zinc-400 hover:bg-white/[0.08] hover:text-white"
+          }`}
+          aria-label="Horario y cronómetro"
+        >
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="13" r="8" />
+            <path d="M12 9v4l2.5 1.5M9 3h6M12 3v2" />
+          </svg>
+          {useSchedule && (
+            <span
+              className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${
+                liveSchedule.inSession ? "bg-emerald-400 animate-pulse" : "bg-sky-400"
+              }`}
+            />
+          )}
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            4. Horario y cronómetro
+          </span>
+        </button>
+
+        {/* 7. Mis árboles y bots */}
         <button
           type="button"
           onClick={() => {
@@ -2449,12 +2599,11 @@ export default function StrategyBlockBuilder({
               setPanelOpen(true);
             }
           }}
-          className={`relative flex h-9 w-9 items-center justify-center rounded-xl transition ${
+          className={`group relative flex h-8 w-8 items-center justify-center rounded-xl transition ${
             panelOpen && rightMode === "saved"
-              ? "bg-gold/20 text-gold shadow-[0_0_16px_rgba(20,184,166,0.28)]"
+              ? "bg-indigo-500/20 text-indigo-400 shadow-[0_0_16px_rgba(129,140,248,0.3)]"
               : "text-zinc-400 hover:bg-white/[0.08] hover:text-white"
           }`}
-          title={`Mis árboles y bots (${strategies.length})`}
           aria-label="Mis árboles y bots"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
@@ -2464,19 +2613,110 @@ export default function StrategyBlockBuilder({
             <path strokeLinecap="round" d="M6 8.5v7a2.5 2.5 0 002.5 2.5h7M6 8.5c0 2.5 2 3.5 5 3.5h4.5a2.5 2.5 0 002.5-2.5v-1" />
           </svg>
           {strategies.length > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-gold px-1 font-mono text-[9px] font-black text-black">
+            <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-gold px-1 font-mono text-[8.5px] font-black text-black">
               {strategies.length}
             </span>
           )}
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            Mis árboles ({strategies.length})
+          </span>
         </button>
 
-        <span className="h-px w-5 bg-white/10" />
+        <span className="my-0.5 h-px w-5 bg-white/10" />
 
+        {/* 8. Ver operaciones en vivo (Monitor flotante) */}
+        {currentStrategyRecord && (
+          <button
+            type="button"
+            onClick={() => setLiveMonitorId(currentStrategyRecord.id)}
+            className={`group relative flex h-8 w-8 items-center justify-center rounded-xl transition ${
+              liveMonitorId === currentStrategyRecord.id
+                ? "bg-emerald-500/25 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.4)]"
+                : currentStrategyRecord.isActive
+                  ? "text-emerald-400 hover:bg-emerald-500/15 hover:text-emerald-300"
+                  : "text-zinc-400 hover:bg-white/[0.08] hover:text-white"
+            }`}
+            aria-label="Monitor de operaciones en vivo"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="6 4 20 12 6 20 6 4" />
+            </svg>
+            {currentStrategyRecord.isActive && (
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+            <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+              Operaciones en vivo
+            </span>
+          </button>
+        )}
+
+        {/* 9. Activar / Pausar Bot 24/7 (si ya está guardada) */}
+        {currentStrategyRecord && (
+          <button
+            type="button"
+            onClick={() => {
+              const turningOn = !currentStrategyRecord.isActive;
+              void onToggleStrategy(currentStrategyRecord).then(() => {
+                if (turningOn) setLiveMonitorId(currentStrategyRecord.id);
+              });
+            }}
+            className={`group relative flex h-8 w-8 items-center justify-center rounded-xl transition ${
+              currentStrategyRecord.isActive
+                ? "bg-emerald-500/20 text-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.35)] hover:bg-emerald-500/30"
+                : "text-zinc-400 hover:bg-white/[0.08] hover:text-emerald-300"
+            }`}
+            aria-label={currentStrategyRecord.isActive ? "Pausar bot 24/7" : "Activar bot 24/7"}
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v7" />
+              <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+            </svg>
+            {currentStrategyRecord.isActive && (
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+            <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+              {currentStrategyRecord.isActive ? "Bot 24/7 activo (pausar)" : "Activar bot 24/7"}
+            </span>
+          </button>
+        )}
+
+        {/* 10. Backtest histórico */}
+        <button
+          type="button"
+          disabled={backtesting || !hasExecutableNodes || subStrategies.length > 0}
+          onClick={() => void onBacktest(compilePayload())}
+          className={`group relative flex h-8 w-8 items-center justify-center rounded-xl transition disabled:opacity-30 ${
+            backtesting
+              ? "bg-purple-500/20 text-purple-300"
+              : "text-zinc-400 hover:bg-purple-500/15 hover:text-purple-300"
+          }`}
+          aria-label="Ejecutar Backtest"
+        >
+          <svg
+            className={`h-4 w-4 ${backtesting ? "animate-spin" : ""}`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            {backtesting ? (
+              <path d="M21 12a9 9 0 1 1-6.22-8.56" />
+            ) : (
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4 1v4l2.5 1.5" />
+            )}
+          </svg>
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            {backtesting ? "Simulando historial..." : "Backtest histórico"}
+          </span>
+        </button>
+
+        {/* 10. Ordenar y centrar nodos */}
         <button
           type="button"
           onClick={autoArrange}
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-zinc-400 transition hover:bg-white/[0.08] hover:text-white"
-          title="Ordenar nodos"
+          className="group relative flex h-8 w-8 items-center justify-center rounded-xl text-zinc-400 transition hover:bg-white/[0.08] hover:text-white"
           aria-label="Ordenar nodos"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
@@ -2484,13 +2724,16 @@ export default function StrategyBlockBuilder({
             <rect x="6" y="10" width="12" height="4" rx="1.2" />
             <rect x="6" y="16" width="12" height="4" rx="1.2" />
           </svg>
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            Ordenar nodos
+          </span>
         </button>
 
+        {/* 11. Mostrar / Ocultar panel */}
         <button
           type="button"
           onClick={() => setPanelOpen((v) => !v)}
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-zinc-400 transition hover:bg-white/[0.08] hover:text-white"
-          title={panelOpen ? "Ocultar panel" : "Mostrar panel"}
+          className="group relative flex h-8 w-8 items-center justify-center rounded-xl text-zinc-400 transition hover:bg-white/[0.08] hover:text-white"
           aria-label={panelOpen ? "Ocultar panel" : "Mostrar panel"}
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
@@ -2500,6 +2743,9 @@ export default function StrategyBlockBuilder({
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 6l6 6-6 6" />
             )}
           </svg>
+          <span className="pointer-events-none absolute left-full top-1/2 ml-2.5 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border border-white/12 bg-[#0d0f16]/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-xl backdrop-blur-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+            {panelOpen ? "Ocultar panel" : "Mostrar panel"}
+          </span>
         </button>
       </nav>
 
@@ -2757,17 +3003,33 @@ export default function StrategyBlockBuilder({
                     </button>
                   </div>
 
-                  {/* 4 Pestañas del Editor */}
+                  {/* Resumen simple en español humano */}
+                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-zinc-300">
+                    Opera <strong className="font-semibold text-white">{formatMarketPair(symbol)}</strong> en velas de{" "}
+                    <strong className="font-semibold text-white">{interval}</strong> por{" "}
+                    <strong className="font-semibold text-white">
+                      {broker === "mt5" ? "MetaTrader 5" : broker.toUpperCase()}
+                    </strong>{" "}
+                    ·{" "}
+                    {direction === "long"
+                      ? "solo compras"
+                      : direction === "short"
+                        ? "solo ventas"
+                        : "compras y ventas"}
+                    .
+                  </div>
+
+                  {/* 4 Pasos del Editor (español claro) */}
                   <div className="grid grid-cols-4 gap-1 rounded-xl border border-white/[0.08] bg-black/50 p-1">
                     {(
                       [
-                        { id: "market", label: "Mercado" },
+                        { id: "market", label: "1. Activo" },
                         {
                           id: "rules",
-                          label: `Reglas${rules.length + subStrategies.length > 0 ? ` (${rules.length + subStrategies.length})` : ""}`,
+                          label: `2. Entradas${rules.length + subStrategies.length > 0 ? ` (${rules.length + subStrategies.length})` : ""}`,
                         },
-                        { id: "risk", label: "Riesgo" },
-                        { id: "schedule", label: "Reloj" },
+                        { id: "risk", label: "3. Riesgo" },
+                        { id: "schedule", label: "4. Horario" },
                       ] as const
                     ).map((tab) => {
                       const active = editTab === tab.id;
@@ -2796,54 +3058,41 @@ export default function StrategyBlockBuilder({
                   </div>
                 </div>
 
-                {/* PESTAÑA 1: MERCADO Y DIRECCIÓN */}
+                {/* PASO 1: QUÉ ACTIVO OPERA Y CON QUÉ CUENTA */}
                 {editTab === "market" && (
-                  <section className="space-y-3 rounded-xl border border-white/[0.08] bg-white/[0.015] p-3.5">
-                    <div className="flex items-center justify-between">
+                  <section className="space-y-3.5 rounded-xl border border-white/[0.08] bg-white/[0.015] p-3.5">
+                    <div>
                       <span className="text-[10px] font-bold uppercase tracking-widest text-gold">
-                        Identidad y Mercado
+                        1. Qué opera esta estrategia
                       </span>
-                      <span className="font-mono text-[10px] text-zinc-500">
-                        {formatMarketPair(symbol)} · {interval}
-                      </span>
+                      <p className="mt-0.5 text-[11px] text-zinc-500">
+                        Elige el activo, la plataforma y si abre compras, ventas o ambas.
+                      </p>
                     </div>
 
                     <div>
                       <label className="block text-[10px] uppercase tracking-wider text-zinc-500">
-                        Nombre
+                        Nombre de tu estrategia
                       </label>
                       <input
                         type="text"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="Ej. Doble Engaño Oro"
+                        placeholder="Ej. Mi estrategia de Oro"
                         className={flatInput}
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[10px] uppercase tracking-wider text-zinc-500">
-                        Notas personales
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        placeholder="Resumen breve de tu estrategia..."
-                        className="mt-1 w-full resize-none rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-[11px] text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-gold"
-                      />
-                    </div>
-
-                    <div>
                       <span className="block text-[10px] uppercase tracking-wider text-zinc-500">
-                        Dirección permitida
+                        ¿Qué operaciones puede abrir?
                       </span>
                       <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                         {(
                           [
                             { id: "both", label: "Ambas", tone: "border-gold/50 bg-gold/15 text-gold" },
-                            { id: "long", label: "Solo BUY", tone: "border-emerald-400/50 bg-emerald-500/15 text-emerald-300" },
-                            { id: "short", label: "Solo SELL", tone: "border-amber-400/50 bg-amber-500/15 text-amber-300" },
+                            { id: "long", label: "Compras", tone: "border-emerald-400/50 bg-emerald-500/15 text-emerald-300" },
+                            { id: "short", label: "Ventas", tone: "border-amber-400/50 bg-amber-500/15 text-amber-300" },
                           ] as const
                         ).map((opt) => (
                           <button
@@ -2863,7 +3112,9 @@ export default function StrategyBlockBuilder({
                     </div>
 
                     <div>
-                      <span className="block text-[10px] uppercase tracking-wider text-zinc-500">Broker</span>
+                      <span className="block text-[10px] uppercase tracking-wider text-zinc-500">
+                        Plataforma donde opera
+                      </span>
                       <div className="mt-1.5 flex items-center gap-4 border-b border-white/15">
                         {BROKERS.map((b) => (
                           <button
@@ -2883,7 +3134,9 @@ export default function StrategyBlockBuilder({
 
                     <div className="grid grid-cols-1 gap-3">
                       <div>
-                        <label className="block text-[10px] uppercase tracking-wider text-zinc-500">Símbolo</label>
+                        <label className="block text-[10px] uppercase tracking-wider text-zinc-500">
+                          Activo (Moneda / Oro / Índice)
+                        </label>
                         <select value={symbol} onChange={(e) => setSymbol(e.target.value)} className={flatSelect}>
                           {strategyMarkets.map((m) => (
                             <option key={m.symbol} value={m.symbol} className="bg-[#0b0b0f]">
@@ -2894,9 +3147,26 @@ export default function StrategyBlockBuilder({
                       </div>
 
                       <div>
-                        <span className="block text-[10px] uppercase tracking-wider text-zinc-500">
-                          Temporalidad
-                        </span>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+                            Velas del gráfico
+                          </span>
+                          <span className="text-[10px] text-zinc-500">
+                            {interval === "1m"
+                              ? "Cada 1 min"
+                              : interval === "5m"
+                                ? "Cada 5 min"
+                                : interval === "15m"
+                                  ? "Cada 15 min"
+                                  : interval === "30m"
+                                    ? "Cada 30 min"
+                                    : interval === "1h"
+                                      ? "Cada 1 hora"
+                                      : interval === "4h"
+                                        ? "Cada 4 horas"
+                                        : "Velas diarias"}
+                          </span>
+                        </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2.5 border-b border-white/15">
                           {INTERVALS.map((tf) => (
                             <button
@@ -2916,33 +3186,88 @@ export default function StrategyBlockBuilder({
                         </div>
                       </div>
 
+                      {/* Estado REAL de conexión del broker */}
                       <div>
                         <label className="block text-[10px] uppercase tracking-wider text-zinc-500">
-                          Cuenta conectada
+                          Tu cuenta de {broker === "mt5" ? "MetaTrader 5" : broker.toUpperCase()}
                         </label>
-                        <select
-                          value={brokerAccountId}
-                          onChange={(e) => setBrokerAccountId(e.target.value)}
-                          className={flatSelect}
-                        >
-                          <option value="" className="bg-[#0b0b0f]">
-                            Principal de {broker.toUpperCase()}
-                          </option>
-                          {brokerAccounts.map((a) => (
-                            <option key={a.id} value={a.id} className="bg-[#0b0b0f]">
-                              {a.accountName}
-                              {a.isPrimary ? " (Principal)" : ""}
+                        {brokerAccounts.length === 0 ? (
+                          <div className="mt-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-2.5 space-y-2">
+                            <div className="flex items-center gap-2 text-[11px] font-semibold text-amber-300">
+                              <span className="h-2 w-2 rounded-full bg-amber-400" />
+                              <span>
+                                Aún no has conectado {broker === "mt5" ? "MetaTrader 5" : broker.toUpperCase()}
+                              </span>
+                            </div>
+                            <p className="text-[10px] leading-relaxed text-zinc-400">
+                              Puedes guardar y probar esta estrategia, pero para abrir operaciones reales/demo debes enlazar tu cuenta primero.
+                            </p>
+                            <Link
+                              href="/cuentas"
+                              className="inline-flex w-full items-center justify-center rounded-lg bg-amber-400/20 border border-amber-400/40 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-400/30"
+                            >
+                              Ir a Conexiones para enlazar ahora →
+                            </Link>
+                          </div>
+                        ) : (
+                          <select
+                            value={brokerAccountId}
+                            onChange={(e) => setBrokerAccountId(e.target.value)}
+                            className={flatSelect}
+                          >
+                            <option value="" className="bg-[#0b0b0f]">
+                              Cuenta principal ({brokerAccounts[0]?.accountName})
                             </option>
-                          ))}
-                        </select>
+                            {brokerAccounts.map((a) => (
+                              <option key={a.id} value={a.id} className="bg-[#0b0b0f]">
+                                {a.accountName}
+                                {a.externalRef ? ` (#${a.externalRef})` : ""}
+                                {a.isPrimary ? " · Principal" : ""}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-wider text-zinc-500">
+                          Notas personales (opcional)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={description}
+                          onChange={(e) => setDescription(e.target.value)}
+                          placeholder="Escribe aquí un recordatorio para ti..."
+                          className="mt-1 w-full resize-none rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-[11px] text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-gold"
+                        />
                       </div>
                     </div>
                   </section>
                 )}
 
-                {/* PESTAÑA 2: REGLAS BUY / SELL / SALIDA Y SUB-ESTRATEGIAS */}
+                {/* PASO 2: CUÁNDO ENTRA Y CÓMO FUNCIONA */}
                 {editTab === "rules" && (
                   <div className="space-y-3.5">
+                    {activeJcPreset && (
+                      <section className="space-y-2 rounded-xl border border-emerald-400/30 bg-emerald-500/[0.04] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">
+                            Cómo funciona esta estrategia
+                          </span>
+                          <span className="rounded bg-gold/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-gold">
+                            {activeJcPreset.tag}
+                          </span>
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-zinc-200">
+                          {activeJcPreset.id === "doble_engano"
+                            ? "Busca velas de engaño con mecha larga en Oro (5 min), espera retroceso y confirmación contra la dirección de la hora (H1), entra con Stop Loss automático y protege ganancias subiendo el candado paso a paso (+50 → BE, +100 → +50, +150 → +100)."
+                            : activeJcPreset.description}
+                        </p>
+                        <div className="font-mono text-[10px] text-zinc-400">
+                          Horario base: {activeJcPreset.scheduleLabel}
+                        </div>
+                      </section>
+                    )}
                     {subStrategies.length > 0 && (
                       <section className="space-y-3 rounded-xl border border-indigo-400/30 bg-indigo-500/[0.04] p-3.5">
                         <div className="flex items-center justify-between">
@@ -3421,15 +3746,20 @@ export default function StrategyBlockBuilder({
                   </div>
                 )}
 
-                {/* PESTAÑA 3: RIESGO Y MOTOR */}
+                {/* PASO 3: CUÁNTO ARRIESGA (SIN CAMPOS DUPLICADOS + AJUSTES AVANZADOS OPCIONALES) */}
                 {editTab === "risk" && (
                   <div className="space-y-3.5">
-                    {activeJcPreset && (
-                      <section className="space-y-3 rounded-xl border border-emerald-400/35 bg-emerald-500/[0.04] p-3.5">
+                    {activeJcPreset ? (
+                      <section className="space-y-3.5 rounded-xl border border-emerald-400/35 bg-emerald-500/[0.04] p-3.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">
-                            Motor · {activeJcPreset.tag}
-                          </span>
+                          <div>
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">
+                              3. Cuánto arriesga · {activeJcPreset.shortName}
+                            </span>
+                            <p className="mt-0.5 text-[10px] text-zinc-400">
+                              {activeJcPreset.exitSummary}
+                            </p>
+                          </div>
                           <button
                             type="button"
                             onClick={() => {
@@ -3437,21 +3767,31 @@ export default function StrategyBlockBuilder({
                               setJcParams({});
                               selectNodeAndTab({ kind: "market" });
                             }}
-                            className="text-[10px] font-semibold text-red-400/80 hover:text-red-400"
+                            className="shrink-0 text-[10px] font-semibold text-red-400/80 hover:text-red-400"
                           >
-                            Quitar motor
+                            Quitar
                           </button>
                         </div>
 
-                        <div className="rounded-lg border border-white/[0.06] bg-black/40 p-2.5 space-y-1">
-                          <div className="text-[11px] font-semibold text-white">{activeJcPreset.name}</div>
-                          <div className="font-mono text-[10px] text-zinc-400">{activeJcPreset.scheduleLabel}</div>
-                          <div className="font-mono text-[10px] text-gold/90">{activeJcPreset.exitSummary}</div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
+                        {/* Lo esencial: 3 campos claros sin duplicar */}
+                        <div className="grid grid-cols-3 gap-2.5">
                           <div>
-                            <label className="block text-[10px] uppercase text-zinc-500">SL Base (pips)</label>
+                            <label className="block text-[9px] uppercase text-zinc-400">
+                              {broker === "mt5" ? "Lotes" : "Cantidad"}
+                            </label>
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={quantity}
+                              onChange={(e) => setQuantity(e.target.value)}
+                              className={`${flatInput} font-mono`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[9px] uppercase text-zinc-400">
+                              Stop Loss (pips)
+                            </label>
                             <input
                               type="number"
                               step="any"
@@ -3461,37 +3801,13 @@ export default function StrategyBlockBuilder({
                               onChange={(e) =>
                                 setJcParams((prev) => ({ ...prev, slPips: Number(e.target.value) || 30 }))
                               }
-                              className={`${flatInput} font-mono`}
+                              className={`${flatInput} font-mono focus:border-red-500`}
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] uppercase text-zinc-500">SL Mín (pips)</label>
-                            <input
-                              type="number"
-                              step="any"
-                              min="1"
-                              value={jcParams.slMinPips ?? activeJcPreset.defaultParams.slMinPips}
-                              onChange={(e) =>
-                                setJcParams((prev) => ({ ...prev, slMinPips: Number(e.target.value) || 10 }))
-                              }
-                              className={`${flatInput} font-mono`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase text-zinc-500">Banda (±pips)</label>
-                            <input
-                              type="number"
-                              step="any"
-                              min="1"
-                              value={jcParams.entryBandPips ?? activeJcPreset.defaultParams.entryBandPips}
-                              onChange={(e) =>
-                                setJcParams((prev) => ({ ...prev, entryBandPips: Number(e.target.value) || 4 }))
-                              }
-                              className={`${flatInput} font-mono`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase text-zinc-500">TP (0=candado)</label>
+                            <label className="block text-[9px] uppercase text-zinc-400">
+                              Meta (0=Candado)
+                            </label>
                             <input
                               type="number"
                               min="0"
@@ -3502,144 +3818,190 @@ export default function StrategyBlockBuilder({
                                   tpMinPips: Math.max(0, Number(e.target.value) || 0),
                                 }))
                               }
-                              className={`${flatInput} font-mono`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase text-zinc-500">Cupo diario</label>
-                            <input
-                              type="number"
-                              min="0"
-                              max="20"
-                              value={jcParams.dailyQuota ?? activeJcPreset.defaultParams.dailyQuota}
-                              onChange={(e) =>
-                                setJcParams((prev) => ({
-                                  ...prev,
-                                  dailyQuota: Math.max(0, Number(e.target.value) || 0),
-                                }))
-                              }
-                              className={`${flatInput} font-mono`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase text-zinc-500">Máx SL seguidos</label>
-                            <input
-                              type="number"
-                              min="0"
-                              max="10"
-                              value={jcParams.maxConsecutiveLosses ?? activeJcPreset.defaultParams.maxConsecutiveLosses}
-                              onChange={(e) =>
-                                setJcParams((prev) => ({
-                                  ...prev,
-                                  maxConsecutiveLosses: Math.max(0, Number(e.target.value) || 0),
-                                }))
-                              }
-                              className={`${flatInput} font-mono`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase text-zinc-500">Cooldown SL (min)</label>
-                            <input
-                              type="number"
-                              min="0"
-                              value={jcParams.cooldownAfterSlMin ?? activeJcPreset.defaultParams.cooldownAfterSlMin}
-                              onChange={(e) =>
-                                setJcParams((prev) => ({
-                                  ...prev,
-                                  cooldownAfterSlMin: Math.max(0, Number(e.target.value) || 0),
-                                }))
-                              }
-                              className={`${flatInput} font-mono`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase text-zinc-500">Tamaño 1 pip</label>
-                            <input
-                              type="number"
-                              step="any"
-                              min="0.0001"
-                              value={jcParams.pipSize ?? activeJcPreset.defaultParams.pipSize}
-                              onChange={(e) =>
-                                setJcParams((prev) => ({ ...prev, pipSize: Number(e.target.value) || 1 }))
-                              }
-                              className={`${flatInput} font-mono`}
+                              className={`${flatInput} font-mono focus:border-emerald-500`}
                             />
                           </div>
                         </div>
 
-                        {activeJcPreset.category === "sinteticos" && (
-                          <div className="grid grid-cols-2 gap-3 pt-1">
-                            <div>
-                              <label className="block text-[10px] uppercase text-zinc-500">Dirección</label>
-                              <select
-                                value={jcParams.syntheticDirection || "auto"}
-                                onChange={(e) =>
-                                  setJcParams((prev) => ({
-                                    ...prev,
-                                    syntheticDirection: e.target.value as "auto" | "buy" | "sell",
-                                  }))
-                                }
-                                className={flatSelect}
-                              >
-                                <option value="auto" className="bg-[#0b0b0f]">Auto (Boom / Crash)</option>
-                                <option value="buy" className="bg-[#0b0b0f]">Solo BUY</option>
-                                <option value="sell" className="bg-[#0b0b0f]">Solo SELL</option>
-                              </select>
+                        <p className="rounded-lg bg-black/35 px-2.5 py-1.5 text-[10px] leading-relaxed text-zinc-400">
+                          Con <strong className="text-zinc-200">Meta = 0</strong>, la estrategia no cierra temprano: deja correr la ganancia y sube el Stop Loss automáticamente con el candado.
+                        </p>
+
+                        {/* Desplegable de ajustes avanzados */}
+                        <button
+                          type="button"
+                          onClick={() => setShowAdvancedMotor((v) => !v)}
+                          className="flex w-full items-center justify-between rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[10px] font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white"
+                        >
+                          <span>Ajustes avanzados del motor</span>
+                          <span>{showAdvancedMotor ? "▲" : "▼"}</span>
+                        </button>
+
+                        {showAdvancedMotor && (
+                          <div className="space-y-3 border-t border-white/[0.06] pt-2.5">
+                            <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[9px] uppercase text-zinc-500">SL mínimo (pips)</label>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  min="1"
+                                  value={jcParams.slMinPips ?? activeJcPreset.defaultParams.slMinPips}
+                                  onChange={(e) =>
+                                    setJcParams((prev) => ({ ...prev, slMinPips: Number(e.target.value) || 10 }))
+                                  }
+                                  className={`${flatInput} font-mono`}
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[9px] uppercase text-zinc-500">Margen entrada (±p)</label>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  min="1"
+                                  value={jcParams.entryBandPips ?? activeJcPreset.defaultParams.entryBandPips}
+                                  onChange={(e) =>
+                                    setJcParams((prev) => ({ ...prev, entryBandPips: Number(e.target.value) || 4 }))
+                                  }
+                                  className={`${flatInput} font-mono`}
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[9px] uppercase text-zinc-500">Máx. trades/día</label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="20"
+                                  value={jcParams.dailyQuota ?? activeJcPreset.defaultParams.dailyQuota}
+                                  onChange={(e) =>
+                                    setJcParams((prev) => ({
+                                      ...prev,
+                                      dailyQuota: Math.max(0, Number(e.target.value) || 0),
+                                    }))
+                                  }
+                                  className={`${flatInput} font-mono`}
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[9px] uppercase text-zinc-500">Máx. SL seguidos</label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="10"
+                                  value={jcParams.maxConsecutiveLosses ?? activeJcPreset.defaultParams.maxConsecutiveLosses}
+                                  onChange={(e) =>
+                                    setJcParams((prev) => ({
+                                      ...prev,
+                                      maxConsecutiveLosses: Math.max(0, Number(e.target.value) || 0),
+                                    }))
+                                  }
+                                  className={`${flatInput} font-mono`}
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[9px] uppercase text-zinc-500">Pausa tras SL (min)</label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={jcParams.cooldownAfterSlMin ?? activeJcPreset.defaultParams.cooldownAfterSlMin}
+                                  onChange={(e) =>
+                                    setJcParams((prev) => ({
+                                      ...prev,
+                                      cooldownAfterSlMin: Math.max(0, Number(e.target.value) || 0),
+                                    }))
+                                  }
+                                  className={`${flatInput} font-mono`}
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[9px] uppercase text-zinc-500">Valor de 1 pip</label>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  min="0.0001"
+                                  value={jcParams.pipSize ?? activeJcPreset.defaultParams.pipSize}
+                                  onChange={(e) =>
+                                    setJcParams((prev) => ({ ...prev, pipSize: Number(e.target.value) || 1 }))
+                                  }
+                                  className={`${flatInput} font-mono`}
+                                />
+                              </div>
                             </div>
-                            <div>
-                              <label className="block text-[10px] uppercase text-zinc-500">Spike mín (× vela)</label>
-                              <input
-                                type="number"
-                                step="0.5"
-                                min="2"
-                                value={jcParams.spikeMultiplier ?? 4}
-                                onChange={(e) =>
-                                  setJcParams((prev) => ({ ...prev, spikeMultiplier: Number(e.target.value) || 4 }))
-                                }
-                                className={`${flatInput} font-mono`}
-                              />
+
+                            {activeJcPreset.category === "sinteticos" && (
+                              <div className="grid grid-cols-2 gap-3 pt-1">
+                                <div>
+                                  <label className="block text-[9px] uppercase text-zinc-500">Dirección</label>
+                                  <select
+                                    value={jcParams.syntheticDirection || "auto"}
+                                    onChange={(e) =>
+                                      setJcParams((prev) => ({
+                                        ...prev,
+                                        syntheticDirection: e.target.value as "auto" | "buy" | "sell",
+                                      }))
+                                    }
+                                    className={flatSelect}
+                                  >
+                                    <option value="auto" className="bg-[#0b0b0f]">Auto (Boom / Crash)</option>
+                                    <option value="buy" className="bg-[#0b0b0f]">Solo Compras</option>
+                                    <option value="sell" className="bg-[#0b0b0f]">Solo Ventas</option>
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-[9px] uppercase text-zinc-500">Spike mín (× vela)</label>
+                                  <input
+                                    type="number"
+                                    step="0.5"
+                                    min="2"
+                                    value={jcParams.spikeMultiplier ?? 4}
+                                    onChange={(e) =>
+                                      setJcParams((prev) => ({ ...prev, spikeMultiplier: Number(e.target.value) || 4 }))
+                                    }
+                                    className={`${flatInput} font-mono`}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="space-y-2 border-t border-white/[0.06] pt-2 text-[11px] text-zinc-300">
+                              {activeJcPreset.id === "doble_engano" && (
+                                <label className="flex items-center justify-between gap-2">
+                                  <span>Respetar filtro de vela H1</span>
+                                  <input
+                                    type="checkbox"
+                                    checked={jcParams.h1Filter ?? true}
+                                    onChange={(e) => setJcParams((prev) => ({ ...prev, h1Filter: e.target.checked }))}
+                                    className="accent-teal-400"
+                                  />
+                                </label>
+                              )}
+                              {activeJcPreset.id === "las_09" && (
+                                <label className="flex items-center justify-between gap-2">
+                                  <span>Doble lote en confluencia</span>
+                                  <input
+                                    type="checkbox"
+                                    checked={jcParams.doubleSizeOnConfluence ?? true}
+                                    onChange={(e) =>
+                                      setJcParams((prev) => ({ ...prev, doubleSizeOnConfluence: e.target.checked }))
+                                    }
+                                    className="accent-teal-400"
+                                  />
+                                </label>
+                              )}
+                              <label className="flex items-center justify-between gap-2">
+                                <span>Operar fuera de horario (solo pruebas)</span>
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(jcParams.ignoreSchedule)}
+                                  onChange={(e) => setJcParams((prev) => ({ ...prev, ignoreSchedule: e.target.checked }))}
+                                  className="accent-teal-400"
+                                />
+                              </label>
                             </div>
                           </div>
                         )}
-
-                        <div className="space-y-2 border-t border-white/[0.06] pt-2.5 text-[11px] text-zinc-300">
-                          {activeJcPreset.id === "doble_engano" && (
-                            <label className="flex items-center justify-between gap-2">
-                              <span>Filtro de apertura H1</span>
-                              <input
-                                type="checkbox"
-                                checked={jcParams.h1Filter ?? true}
-                                onChange={(e) => setJcParams((prev) => ({ ...prev, h1Filter: e.target.checked }))}
-                                className="accent-teal-400"
-                              />
-                            </label>
-                          )}
-                          {activeJcPreset.id === "las_09" && (
-                            <label className="flex items-center justify-between gap-2">
-                              <span>Doble lote en confluencia</span>
-                              <input
-                                type="checkbox"
-                                checked={jcParams.doubleSizeOnConfluence ?? true}
-                                onChange={(e) =>
-                                  setJcParams((prev) => ({ ...prev, doubleSizeOnConfluence: e.target.checked }))
-                                }
-                                className="accent-teal-400"
-                              />
-                            </label>
-                          )}
-                          <label className="flex items-center justify-between gap-2">
-                            <span>Ignorar horario operativo (pruebas)</span>
-                            <input
-                              type="checkbox"
-                              checked={Boolean(jcParams.ignoreSchedule)}
-                              onChange={(e) => setJcParams((prev) => ({ ...prev, ignoreSchedule: e.target.checked }))}
-                              className="accent-teal-400"
-                            />
-                          </label>
-                        </div>
                       </section>
-                    )}
-
+                    ) : (
                     <section className="space-y-3 rounded-xl border border-white/[0.08] bg-white/[0.015] p-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] font-bold uppercase tracking-widest text-gold">
@@ -3691,40 +4053,7 @@ export default function StrategyBlockBuilder({
                             className={`${flatInput} font-mono`}
                           />
                         </div>
-                        {activeJcPreset ? (
-                          <>
-                            <div>
-                              <label className="block text-[10px] uppercase text-zinc-500">SL (pips)</label>
-                              <input
-                                type="number"
-                                step="any"
-                                min="5"
-                                max="150"
-                                value={jcParams.slPips ?? activeJcPreset.defaultParams.slPips}
-                                onChange={(e) =>
-                                  setJcParams((prev) => ({ ...prev, slPips: Number(e.target.value) || 30 }))
-                                }
-                                className={`${flatInput} font-mono focus:border-red-500`}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] uppercase text-zinc-500">TP (0=Candado)</label>
-                              <input
-                                type="number"
-                                step="any"
-                                min="0"
-                                value={jcParams.tpMinPips ?? activeJcPreset.defaultParams.tpMinPips}
-                                onChange={(e) =>
-                                  setJcParams((prev) => ({
-                                    ...prev,
-                                    tpMinPips: Math.max(0, Number(e.target.value) || 0),
-                                  }))
-                                }
-                                className={`${flatInput} font-mono focus:border-emerald-500`}
-                              />
-                            </div>
-                          </>
-                        ) : customRisk.mode === "pct" ? (
+                        {customRisk.mode === "pct" ? (
                           <>
                             <div>
                               <label className="block text-[10px] uppercase text-zinc-500">SL %</label>
@@ -3969,6 +4298,7 @@ export default function StrategyBlockBuilder({
                         </>
                       )}
                     </section>
+                    )}
                   </div>
                 )}
 
@@ -4436,6 +4766,11 @@ export default function StrategyBlockBuilder({
           </div>
         </aside>
       )}
+      <LiveBotMonitorModal
+        strategy={liveMonitorStrategy}
+        onClose={() => setLiveMonitorId(null)}
+        onToggleStrategy={onToggleStrategy}
+      />
     </form>
   );
 }

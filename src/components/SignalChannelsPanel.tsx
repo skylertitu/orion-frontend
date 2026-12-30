@@ -9,6 +9,7 @@ import {
 import { toast } from "@/lib/toast";
 import { confirmAction } from "@/lib/confirm";
 import FloatingModal from "@/components/FloatingModal";
+import PlatformLogo from "@/components/PlatformLogo";
 
 interface ChannelVisualMeta {
   iconText: string;
@@ -404,10 +405,13 @@ export default function SignalChannelsPanel({
                   <div>
                     <div className="mb-3.5 flex items-center justify-between gap-2">
                       <div
-                        className={`flex h-10 w-10 items-center justify-center rounded-xl border font-black text-xs tracking-wide ${visual.badgeBg} ${visual.badgeBorder}`}
-                        style={{ color: visual.accentColor }}
+                        className={`flex h-11 w-11 items-center justify-center rounded-2xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-transform duration-200 group-hover:scale-105 ${visual.badgeBg} ${visual.badgeBorder}`}
+                        style={{
+                          color: visual.accentColor,
+                          boxShadow: `inset 0 1px 0 rgba(255,255,255,0.08), 0 0 20px ${visual.accentColor}1c`,
+                        }}
                       >
-                        {visual.iconText}
+                        <PlatformLogo id={ch.id} className="h-5 w-5" />
                       </div>
 
                       {isReady ? (
@@ -483,10 +487,10 @@ export default function SignalChannelsPanel({
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <div
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-black tracking-wide ${ch.badgeBg} ${ch.badgeBorder}`}
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${ch.badgeBg} ${ch.badgeBorder}`}
                     style={{ color: ch.accentColor }}
                   >
-                    {ch.iconText}
+                    <PlatformLogo id={ch.id} className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
                     <h4 className="truncate text-xs font-semibold text-zinc-200">{ch.name}</h4>
@@ -515,10 +519,10 @@ export default function SignalChannelsPanel({
             <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
               <div className="flex items-center gap-3 min-w-0">
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border font-black text-xs ${activeVisual.badgeBg} ${activeVisual.badgeBorder}`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${activeVisual.badgeBg} ${activeVisual.badgeBorder}`}
                   style={{ color: activeVisual.accentColor }}
                 >
-                  {activeVisual.iconText}
+                  <PlatformLogo id={activeProvider.id} className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-white">{activeProvider.name}</div>
